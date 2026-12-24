@@ -33,7 +33,7 @@ import tkinter.font as tkfont
 from tkinter import filedialog, messagebox, ttk
 
 APP_TITLE = "PastPack"
-APP_VERSION = "1.7"
+APP_VERSION = "1.8"
 
 
 def utf8_streams():
@@ -1427,11 +1427,8 @@ def reflow(container, tiles, tile_width, pad=8):
     for index, tile in enumerate(tiles):
         tile.grid(row=index // columns, column=index % columns,
                   padx=pad // 2, pady=pad // 2, sticky="nsew")
-    rows = (len(tiles) + columns - 1) // columns
     for column in range(columns):
         container.columnconfigure(column, weight=1, uniform="tile")
-    for row in range(rows):
-        container.rowconfigure(row, weight=1, uniform="tile")
 
 
 class StepItem(tk.Frame):
@@ -2327,7 +2324,11 @@ class App(tk.Tk):
             reflow(sessions_box, list(self.session_tiles.values()), 230)
 
         grid.bind("<Configure>", lay_out)
+        years_box.bind("<Configure>", lambda event: lay_out())
+        sessions_box.bind("<Configure>", lambda event: lay_out())
         grid.after(0, lay_out)
+        grid.after(120, lay_out)
+        grid.after(400, lay_out)
         self._paint_tiles()
         self.retry_year_button = PillButton(card.inner, "Check again",
                                             self._check_combo, kind="ghost",
@@ -2628,6 +2629,8 @@ class App(tk.Tk):
 
         box.bind("<Configure>", lay_out)
         box.after(0, lay_out)
+        box.after(120, lay_out)
+        box.after(400, lay_out)
         self._paint_tiles()
 
     def _pick_paper(self, code):
