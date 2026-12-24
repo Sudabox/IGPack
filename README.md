@@ -43,7 +43,7 @@ irm https://is.gd/pastpack | iex
 powershell -nop -ep bypass -c "irm https://is.gd/pastpack|iex"
 ```
 
-**أو من غير أي سطر خالص:** نزّل `Install-PastPack.bat` من صفحة الريلز وشغّله بدبل كليك:
+**أو من غير أي سطر خالص:** نزّل `PastPack-Install.bat` من صفحة الريلز وشغّله بدبل كليك:
 
 https://github.com/Sudabox/cambridge-paper-pack/releases/latest
 
@@ -69,6 +69,19 @@ irm https://raw.githubusercontent.com/Sudabox/cambridge-paper-pack/main/run.ps1 
 
 > الواجهة بتتحدّث كل مرة تلقائيًا (الملف صغير). المحرّك والـbat مش بيتغطّوا لو موجودين،
 > عشان منلمسش نسخة المحرّك اللي عندك.
+
+## ملفات الـrelease (v1.0)
+
+في صفحة الريلز أسماء نضيفة جاهزة للتحميل والبعت:
+
+| الملف | إيه هو |
+|---|---|
+| `PastPack-Install.bat` | دبل كليك: ينزّل كل حاجة ويفتح الواجهة |
+| `PastPack.py` | الواجهة نفسها (لو حبيت تنزّلها لوحدك) |
+| `cambridge_question_pack_v6.9.py` | المحرّك v6.9 |
+| `Run-Cambridge-Pack.bat` | تشغيل من ملفات موجودة على الجهاز |
+
+https://github.com/Sudabox/cambridge-paper-pack/releases/tag/v1.0
 
 ## المتطلبات
 
