@@ -33,7 +33,7 @@ import tkinter.font as tkfont
 from tkinter import filedialog, messagebox, ttk
 
 APP_TITLE = "PastPack"
-APP_VERSION = "1.6"
+APP_VERSION = "1.7"
 
 
 def utf8_streams():
@@ -1164,6 +1164,12 @@ AR.update({
 })
 
 AR.update({
+    "A card that is grey was tried and had no exam.":
+        "الكارت الرمادي ده اتجرب ومفيش امتحان فيه.",
+    "No papers here yet.": "لسه مفيش أوراق هنا.",
+})
+
+AR.update({
     "Full screen": "شاشة كاملة",
 })
 
@@ -1349,6 +1355,85 @@ def show_error(parent, text):
     messagebox.showerror(APP_TITLE, text, parent=parent)
 
 
+class TileButton(tk.Canvas):
+    """A big card for one choice: the year, the session, the paper."""
+
+    def __init__(self, parent, text, command=None, height=66, min_width=150,
+                 font=None, sub=""):
+        self.text = text
+        self.sub = sub
+        self.command = command
+        self._font = font or ("TkDefaultFont", 11)
+        self._dead = False
+        self._active = False
+        self._hover = False
+        super().__init__(parent, width=min_width, height=height, bg=parent["bg"],
+                         highlightthickness=0, bd=0, cursor="hand2")
+        self.bind("<Configure>", lambda event: self._paint())
+        self.bind("<Enter>", lambda event: self._set_hover(True))
+        self.bind("<Leave>", lambda event: self._set_hover(False))
+        self.bind("<Button-1>", lambda event: self._click())
+        self._paint()
+
+    def _set_hover(self, on):
+        if self._dead:
+            return
+        self._hover = bool(on)
+        self._paint()
+
+    def set_dead(self, dead):
+        """Tried before and nothing was there: grey, and it stays grey."""
+        self._dead = bool(dead)
+        self.configure(cursor="arrow" if self._dead else "hand2")
+        self._paint()
+
+    def set_active(self, active):
+        self._active = bool(active)
+        self._paint()
+
+    def _click(self):
+        if not self._dead and self.command:
+            self.command()
+
+    def _paint(self):
+        self.delete("all")
+        width = max(self.winfo_width(), self.winfo_reqwidth())
+        height = max(self.winfo_height(), self.winfo_reqheight())
+        if self._dead:
+            fill, line, fore = "#F1F4F6", "#DFE6EC", "#A9B4BE"
+        elif self._active:
+            fill, line, fore = ACCENT_SOFT, ACCENT, ACCENT_DK
+        elif self._hover:
+            fill, line, fore = "#F6FBFA", ACCENT, ACCENT_DK
+        else:
+            fill, line, fore = "#FFFFFF", LINE, INK
+        rounded_rect(self, 0.5, 0.5, width - 0.5, height - 0.5, 10, fill, line, 1)
+        self.create_text(width / 2.0, height / 2.0 - (7 if self.sub else 0),
+                         text=self.text, fill=fore, font=self._font)
+        if self.sub:
+            self.create_text(width / 2.0, height / 2.0 + 13, text=self.sub,
+                             fill=MUTED, font=(self._font[0], 8))
+
+
+def reflow(container, tiles, tile_width, pad=8):
+    """As many cards in a row as the width allows, and no more."""
+    try:
+        width = container.winfo_width()
+    except Exception:
+        return
+    if width < 40:
+        return
+    columns = max(1, int((width + pad) // (tile_width + pad)))
+    for index, tile in enumerate(tiles):
+        tile.grid(row=index // columns, column=index % columns,
+                  padx=pad // 2, pady=pad // 2, sticky="nsew")
+    rows = (len(tiles) + columns - 1) // columns
+    for column in range(columns):
+        container.columnconfigure(column, weight=1, uniform="tile")
+    for row in range(rows):
+        container.rowconfigure(row, weight=1, uniform="tile")
+
+
 class StepItem(tk.Frame):
     """One numbered step in the sidebar."""
 
@@ -1477,6 +1562,8 @@ class App(tk.Tk):
         self.loading = False
         self.status = ""
         self.wait_text = ""
+        self.dead_combos = set()   # (year, session) that had no papers
+        self.dead_papers = set()   # (year, session, paper) that could not be read
         self.status_key = None
         self.status_args = ()
         self.status_fg = MUTED
@@ -2144,6 +2231,8 @@ class App(tk.Tk):
     def _reset_below(self, step):
         """Anything a change at this step invalidates is dropped."""
         if step <= 0:
+            self.dead_combos.clear()
+            self.dead_papers.clear()
             self.year.set("")
         if step <= 1:
             self.session.set("")
@@ -2203,82 +2292,117 @@ class App(tk.Tk):
         card = self._card(None, None, fill_height=True)   # the step header says it
         grid = tk.Frame(card.inner, bg=PANEL)
         grid.pack(fill="both", expand=True)
-        grid.columnconfigure(0, weight=2)
-        grid.columnconfigure(1, weight=3)
-        grid.rowconfigure(0, weight=1)
-
-        left = tk.Frame(grid, bg=PANEL)
-        left.grid(row=0, column=0, sticky="nsew", padx=gap(0, 12))
-        tk.Label(left, text=T("Year"), bg=PANEL, fg=INK, anchor=text_anchor(),
-                 font=(self.base_font[0], 10, "bold")).pack(fill="x", pady=(0, 4))
-        box = tk.Frame(left, bg=PANEL)
-        box.pack(fill="both", expand=True)
-        self.year_list = tk.Listbox(
-            box, height=14, width=14, activestyle="none", exportselection=False,
-            font=self.base_font, bg="#FFFFFF", fg=INK, relief="flat", bd=0,
-            highlightthickness=1, highlightbackground=LINE,
-            selectbackground=ACCENT, selectforeground="#FFFFFF")
-        self.year_list.pack(side=side_start(), fill="both", expand=True)
-        bar = ttk.Scrollbar(box, orient="vertical", command=self.year_list.yview)
-        bar.pack(side=side_start(), fill="y")
-        self.year_list.configure(yscrollcommand=bar.set)
-        self.year_list.bind("<<ListboxSelect>>", self._on_year)
-
-        right = tk.Frame(grid, bg=PANEL)
-        right.grid(row=0, column=1, sticky="nsew")
-        tk.Label(right, text=T("Session"), bg=PANEL, fg=INK, anchor=text_anchor(),
-                 font=(self.base_font[0], 10, "bold")).pack(fill="x", pady=(0, 4))
-        self.session_list = tk.Listbox(
-            right, height=3, activestyle="none", exportselection=False,
-            font=self.base_font, bg="#FFFFFF", fg=INK, relief="flat", bd=0,
-            highlightthickness=1, highlightbackground=LINE,
-            selectbackground=ACCENT, selectforeground="#FFFFFF")
-        self.session_list.pack(fill="x")
+        # the session cards come first: three of them, always in view
+        tk.Label(grid, text=T("Session"), bg=PANEL, fg=INK, anchor=text_anchor(),
+                 font=(self.base_font[0], 10, "bold")).pack(fill="x")
+        sessions_box = tk.Frame(grid, bg=PANEL)
+        sessions_box.pack(fill="x", pady=(4, 0))
         self.session_codes = ["M/J", "O/N", "F/M"]
+        self.session_tiles = {}
         for code in self.session_codes:
-            self.session_list.insert("end", "  " + self.engine.SESSIONS[code][2])
-        self.session_list.bind("<<ListboxSelect>>", self._on_session)
-        tk.Label(right, text=T("A combination that is not available says so, and "
-                               "nothing else happens."), bg=PANEL, fg=MUTED,
-                 anchor=text_anchor(), justify=text_justify(), wraplength=300,
-                 font=(self.base_font[0], 9)).pack(fill="x", pady=(10, 0))
-        tk.Label(right, text=T("Nothing is checked until a session is picked."),
-                 bg=PANEL, fg=MUTED, anchor=text_anchor(), justify=text_justify(),
-                 wraplength=300, font=(self.base_font[0], 9)).pack(fill="x",
-                                                                  pady=(6, 0))
-
+            tile = TileButton(sessions_box, T(self.engine.SESSIONS[code][2]),
+                              lambda c=code: self._pick_session(c), height=62,
+                              min_width=210, font=(self.base_font[0], 11))
+            self.session_tiles[code] = tile
+        tk.Label(grid, text=T("Year"), bg=PANEL, fg=INK, anchor=text_anchor(),
+                 font=(self.base_font[0], 10, "bold")).pack(fill="x", pady=(12, 0))
+        years_box = tk.Frame(grid, bg="#F7F9FB")
+        years_box.pack(fill="both", expand=True, pady=(4, 0))
         if not self.years:
             self.years = [str(year) for year in range(time.localtime().tm_year,
                                                       2009, -1)]
-        self._fill_years()
-        self._fill_sessions()
+        self.year_tiles = {}
+        for year in self.years:
+            tile = TileButton(years_box, year, lambda y=year: self._pick_year(y),
+                              height=84, min_width=200,
+                              font=(self.base_font[0], 12, "bold"))
+            self.year_tiles[year] = tile
+        tk.Label(grid, text=T("A card that was grey was tried and had no exam."),
+                 bg=PANEL, fg=MUTED, anchor=text_anchor(), justify=text_justify(),
+                 wraplength=520, font=(self.base_font[0], 9)).pack(fill="x",
+                                                                  pady=(8, 0))
+
+        def lay_out(event=None):
+            reflow(years_box, list(self.year_tiles.values()), 210)
+            reflow(sessions_box, list(self.session_tiles.values()), 230)
+
+        grid.bind("<Configure>", lay_out)
+        grid.after(0, lay_out)
+        self._paint_tiles()
         self.retry_year_button = PillButton(card.inner, "Check again",
                                             self._check_combo, kind="ghost",
                                             height=28, font=(self.base_font[0], 9))
-        if self.status_fg == WARN:
-            self.retry_year_button.pack(anchor=text_anchor(), pady=(6, 0))
 
-    def _fill_sessions(self):
-        widget = getattr(self, "session_list", None)
-        if widget is None or not widget.winfo_exists():
-            return
-        if self.session.get() in self.session_codes:
-            index = self.session_codes.index(self.session.get())
-            widget.selection_set(index)
-            widget.see(index)
+    def _paint_tiles(self):
+        years = getattr(self, "year_tiles", None) or {}
+        sessions = getattr(self, "session_tiles", None) or {}
+        for year, tile in years.items():
+            try:
+                tile.set_dead(all((year, code) in self.dead_combos
+                                  for code in self.session_codes))
+                tile.set_active(year == self.year.get())
+            except Exception:
+                pass
+        for code, tile in sessions.items():
+            try:
+                tile.set_dead((self.year.get(), code) in self.dead_combos)
+                tile.set_active(code == self.session.get())
+            except Exception:
+                pass
+        papers = getattr(self, "paper_tiles", None) or {}
+        for code, tile in papers.items():
+            try:
+                tile.set_dead((self.year.get(), self.session.get(), code)
+                              in self.dead_papers)
+                tile.set_active(str(code) == self.paper.get())
+            except Exception:
+                pass
 
-    def _on_session(self, _event=None):
-        picked = self.session_list.curselection()
-        if not picked:
+    def _pick_year(self, year):
+        if year == self.year.get():
             return
-        code = self.session_codes[picked[0]]
+        self.year.set(year)
+        self._reset_below(2)
+        self.max_step = max(self.max_step, 2)
+        self._paint_tiles()
+        self._update_footer()
+        try:
+            known = self.avail.entry(self.subject.get()).get("years", {})
+        except Exception:
+            known = {}
+        if str(year) in known:
+            self._set_status_key("Year %s is on the sites. Pick a session.",
+                                 (year,), OK)
+        else:
+            self._set_status_key("Pick a session and it will be checked.", (), MUTED)
+        if self.session.get():
+            self._check_combo()
+
+    def _pick_session(self, code):
         if code == self.session.get():
             return
         self.session.set(code)
         self._reset_below(2)
         self.max_step = max(self.max_step, 2)
+        self._paint_tiles()
         self._update_footer()
         self._check_combo()
+
+    def _fill_years(self):
+        self._paint_tiles()
+
+    def _fill_sessions(self):
+        self._paint_tiles()
+
+    def _on_year(self, _event=None):
+        picked = self.year_list.curselection()
+        if picked:
+            self._pick_year(self.years[picked[0]])
+
+    def _on_session(self, _event=None):
+        picked = self.session_list.curselection()
+        if picked:
+            self._pick_session(self.session_codes[picked[0]])
 
     def _check_combo(self):
         """One request, for the year and session he actually picked."""
@@ -2328,6 +2452,8 @@ class App(tk.Tk):
                 retry.pack(anchor=text_anchor(), pady=(6, 0))
             return
         if not codes:
+            self.dead_combos.add((year, session))
+            self._paint_tiles()
             self._set_status_key("%s %s is not available. Pick another one.",
                                  (year, label), WARN)
             self.papers = {}
@@ -2452,30 +2578,19 @@ class App(tk.Tk):
         card = self._card(None, None, fill_height=True)   # the step header says it
         grid = tk.Frame(card.inner, bg=PANEL)
         grid.pack(fill="both", expand=True)
-        grid.columnconfigure(0, weight=1)
-        grid.rowconfigure(1, weight=1)
         label = self.engine.SESSIONS.get(self.session.get(), ("", "", ""))[2]
         self.paper_heading = tk.Label(
             grid, text=T("%s  ·  %s", self.year.get(), T(label)), bg=PANEL, fg=INK,
             anchor=text_anchor(), font=(self.base_font[0], 11, "bold"))
-        self.paper_heading.grid(row=0, column=0, sticky="ew", pady=(0, 6))
-
-        holder = tk.Frame(grid, bg=PANEL)
-        holder.grid(row=1, column=0, sticky="nsew")
-        self.paper_list = tk.Listbox(
-            holder, height=12, activestyle="none", exportselection=False,
-            font=self.base_font, bg="#FFFFFF", fg=INK, relief="flat", bd=0,
-            highlightthickness=1, highlightbackground=LINE,
-            selectbackground=ACCENT, selectforeground="#FFFFFF")
-        self.paper_list.pack(side=side_start(), fill="both", expand=True)
-        bar = ttk.Scrollbar(holder, orient="vertical", command=self.paper_list.yview)
-        bar.pack(side=side_start(), fill="y")
-        self.paper_list.configure(yscrollcommand=bar.set)
-        self.paper_list.bind("<<ListboxSelect>>", lambda event: self._on_paper_pick())
-        self.paper_list.bind("<Double-Button-1>", lambda event: self._on_paper_pick())
+        self.paper_heading.pack(fill="x", pady=(0, 6))
+        self.paper_box = tk.Frame(grid, bg=PANEL)
+        self.paper_box.pack(fill="both", expand=True)
+        self.paper_tiles = {}
+        self.paper_list = None
+        self._fill_paper_list()
 
         row = tk.Frame(grid, bg=PANEL)
-        row.grid(row=2, column=0, sticky="ew", pady=(8, 0))
+        row.pack(fill="x", pady=(8, 0))
         self._step_layout = None
         self.papers_panel = None
         self.preview_button = None
@@ -2486,57 +2601,57 @@ class App(tk.Tk):
         self.retry_paper_button = PillButton(row, "Check again", self._check_combo,
                                              kind="ghost", height=28,
                                              font=(self.base_font[0], 9))
-        self._fill_paper_list()
         if not self.papers.get(self.session.get()):
             self._check_combo()
 
     def _fill_paper_list(self):
-        widget = getattr(self, "paper_list", None)
-        if widget is None or not widget.winfo_exists():
+        box = getattr(self, "paper_box", None)
+        if box is None or not box.winfo_exists():
             return
-        widget.delete(0, "end")
-        codes = (self.papers or {}).get(self.session.get()) or []
-        for code in codes:
-            widget.insert("end", "  " + T("Paper %s", code))
-        if self.paper.get():
-            try:
-                index = [str(one) for one in codes].index(str(self.paper.get()))
-            except ValueError:
-                index = -1
-            if index >= 0:
-                widget.selection_set(index)
-                widget.see(index)
-
-    def _on_paper_pick(self):
-        widget = getattr(self, "paper_list", None)
-        if widget is None or not widget.winfo_exists():
-            return
-        picked = widget.curselection()
-        if not picked:
-            return
+        for child in box.winfo_children():
+            child.destroy()
+        self.paper_tiles = {}
         codes = [str(one) for one in (self.papers or {}).get(self.session.get()) or []]
-        if picked[0] >= len(codes):
+        if not codes:
+            tk.Label(box, text=T("No papers here yet."), bg=PANEL, fg=MUTED,
+                     anchor=text_anchor(), font=(self.base_font[0], 9)).pack(
+                fill="x", pady=10)
             return
-        code = codes[picked[0]]
+        for code in codes:
+            tile = TileButton(box, T("Paper %s", code),
+                              lambda c=code: self._pick_paper(c), height=78,
+                              min_width=200, font=(self.base_font[0], 11, "bold"))
+            self.paper_tiles[code] = tile
+
+        def lay_out(event=None):
+            reflow(box, list(self.paper_tiles.values()), 210)
+
+        box.bind("<Configure>", lay_out)
+        box.after(0, lay_out)
+        self._paint_tiles()
+
+    def _pick_paper(self, code):
         if code == self.paper.get():
             return
-        self.paper.set(code)
+        self.paper.set(str(code))
         self._reset_below(3)
         self.max_step = max(self.max_step, 3)
         undo = getattr(self, "undo_button", None)
         if undo is not None and undo.winfo_exists():
             undo.set_state(True)
+        self._paint_tiles()
         self._update_footer()
+
+    def _on_paper_pick(self):
+        return
 
     def _undo_paper(self):
         self.paper.set("")
         self._reset_below(3)
-        widget = getattr(self, "paper_list", None)
-        if widget is not None and widget.winfo_exists():
-            widget.selection_clear(0, "end")
         undo = getattr(self, "undo_button", None)
         if undo is not None and undo.winfo_exists():
             undo.set_state(False)
+        self._paint_tiles()
         self._update_footer()
 
     def _start_papers(self):
@@ -3202,6 +3317,8 @@ class App(tk.Tk):
         retry = getattr(self, "retry_paper_read", None)
         shown = retry is not None and retry.winfo_exists()
         if payload is None:
+            self.dead_papers.add((key[1], key[2], key[3]))
+            self._paint_tiles()
             self._set_status_key("Could not read the paper. Check the internet, then "
                                    "press Retry.", (), WARN)
             if shown:
