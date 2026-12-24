@@ -9,22 +9,22 @@
 #  Or from a file on disk: right-click -> Run with PowerShell
 #
 #  What it does, in order:
-#    1) Finds Python 3. If it is missing it installs it with winget.
+#    1) Finds a working Python 3 that also has tkinter. If there is none,
+#       it downloads a portable Python 3.12 once (about 22 MB, includes
+#       tkinter) into %LOCALAPPDATA%\PastPack and uses that. Nothing is
+#       installed on the PC and nothing outside that folder is touched.
 #    2) Checks PyMuPDF (import pymupdf first, then the old import fitz).
-#       Missing -> installs it once, light first then full.
-#    3) Checks tkinter, which the window needs. Missing -> installs Python
-#       with winget (that build includes tcl/tk) and uses the new Python.
-#       If winget is not there either, it says exactly what to click and
-#       offers to run the engine in this console instead.
-#    4) Downloads the GUI (refreshed every run), the .bat, and the engine
+#       Missing -> installs it once into that Python, light first then full.
+#    3) Downloads the GUI (refreshed every run), the .bat, and the engine.
 #       (an existing engine file is never overwritten).
-#    5) Opens the window, or runs the console engine.
+#    4) Opens the window, or runs the engine in this console if tkinter
+#       could not be made available.
 #
 #  Nothing to install by hand: every install step is announced before it
 #  starts, because each one takes a minute or so.
 #
-#  Deliberate: there is no global "Stop" here. python, pip and winget write
-#  progress and warnings to stderr, and PowerShell turns those into errors
+#  Deliberate: there is no global "Stop" here. python and pip write
+#  warnings to stderr, and PowerShell turns those into errors
 #  that would abort the script. So stderr goes to $null and the exit code
 #  decides. Warnings never stop anything.
 #
@@ -41,7 +41,10 @@ $RepoRaw    = 'https://raw.githubusercontent.com/Sudabox/cambridge-paper-pack/ma
 $GuiFile    = 'cambridge_pack_gui.py'
 $EngineFile = 'cambridge_question_pack.py'
 $BatFile    = 'Run-Cambridge-Pack.bat'
-$PyWingetId = 'Python.Python.3.12'
+# Portable Python 3.12 with tkinter (python-build-standalone). Pinned to one
+# tag on purpose so the link cannot move or break.
+$PortableUrl  = 'https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-x86_64-pc-windows-msvc-install_only_stripped.tar.gz'
+$PortableSize = 22404750
 
 # ---------------------------------------------------------------------
 # 0) Work folder
@@ -70,89 +73,125 @@ function Stop-WithMessage($msg) {
 }
 
 # ---------------------------------------------------------------------
-# 1) Python
+# 1) Python - use one that already works and has tkinter, otherwise take
+#    the portable build. Nothing is installed on the PC.
 # ---------------------------------------------------------------------
 
-# Bring PATH up to date inside this session, so a Python that was just
-# installed can be found without closing the window.
-function Update-SessionPath {
-    $machine = [Environment]::GetEnvironmentVariable('Path', 'Machine')
-    $user    = [Environment]::GetEnvironmentVariable('Path', 'User')
-    $parts = @()
-    if ($machine) { $parts += $machine }
-    if ($user)    { $parts += $user }
-    if ($parts.Count -gt 0) { $env:Path = ($parts -join ';') }
+# True when the module imports. Warnings on stderr do not matter: exit code only.
+function Test-PythonModuleExe([string]$exe, [string]$name) {
+    & $exe -c "import $name" *> $null
+    return ($LASTEXITCODE -eq 0)
 }
 
-# The exact place winget puts Python when it installs it for this user.
-function Find-FreshPython {
-    $paths = @()
-    if ($env:LOCALAPPDATA) {
-        $paths += (Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\python.exe')
-        $paths += (Join-Path $env:LOCALAPPDATA 'Programs\Python\Python313\python.exe')
-    }
-    foreach ($base in @($env:ProgramFiles, ${env:ProgramFiles(x86)})) {
-        if ($base) {
-            $paths += (Join-Path $base 'Python312\python.exe')
-            $paths += (Join-Path $base 'Python313\python.exe')
-        }
-    }
-    foreach ($p in $paths) {
-        if ($p -and (Test-Path -LiteralPath $p)) { return @{ Exe = $p; Pre = @() } }
-    }
-    return $null
-}
-
-# Looks for a working Python 3: python on PATH, then py -3, then the
-# install locations winget uses.
+# Looks for a Python 3 on this PC: python on PATH, then py -3.
 function Find-Python {
     foreach ($cand in @(@{ Exe = 'python'; Pre = @() }, @{ Exe = 'py'; Pre = @('-3') })) {
         if (-not (Get-Command $cand.Exe -ErrorAction SilentlyContinue)) { continue }
         & $cand.Exe @($cand.Pre + @('-c', 'import sys; sys.exit(0 if sys.version_info[0] >= 3 else 1)')) *> $null
         if ($LASTEXITCODE -eq 0) { return $cand }
     }
-    $fresh = Find-FreshPython
-    if ($fresh) {
-        & $fresh.Exe @('-c', 'import sys; sys.exit(0 if sys.version_info[0] >= 3 else 1)') *> $null
-        if ($LASTEXITCODE -eq 0) { return $fresh }
-    }
     return $null
 }
 
-function Test-Winget {
-    return [bool](Get-Command winget -ErrorAction SilentlyContinue)
+# Runs a python candidate and answers whether tkinter imports in it.
+function Test-CandidateTk($cand) {
+    & $cand.Exe @($cand.Pre + @('-c', 'import tkinter')) *> $null
+    return ($LASTEXITCODE -eq 0)
 }
 
-# Installs Python with winget. Always announced first: it takes a minute.
-function Install-PythonWinget([string]$why) {
-    if (-not (Test-Winget)) { return $false }
+# The portable build lives here. Its archive unpacks to a "python" folder,
+# so this is <PastPack>\python\python.exe.
+$PortableDir = Join-Path $Work 'python'
+$PortableExe = Join-Path $PortableDir 'python.exe'
+
+function Get-PortablePython {
+    if (Test-Path -LiteralPath $PortableExe) {
+        $cand = @{ Exe = $PortableExe; Pre = @() }
+        & $cand.Exe -c 'import sys; sys.exit(0 if sys.version_info[0] >= 3 else 1)' *> $null
+        if ($LASTEXITCODE -eq 0) { return $cand }
+    }
+
+    $tar = Get-Command tar.exe -ErrorAction SilentlyContinue
+    if (-not $tar) {
+        Write-Host ""
+        Write-Host "Windows tar.exe was not found, so the portable Python cannot be unpacked here." -ForegroundColor Yellow
+        Write-Host "Download this file and extract it into:"
+        Write-Host "    $Work"
+        Write-Host $PortableUrl
+        return $null
+    }
+
     Write-Host ""
-    Write-Host $why -ForegroundColor Yellow
-    Write-Host "Installing Python 3.12 with winget. This takes about a minute, please wait ..." -ForegroundColor Yellow
-    & winget install -e --id $PyWingetId --accept-package-agreements --accept-source-agreements --silent *> $null
-    $code = $LASTEXITCODE
-    Update-SessionPath
-    Write-Host "winget finished (exit code $code)." -ForegroundColor DarkGray
-    return $true
+    Write-Host "No Python with a window toolkit was found on this PC." -ForegroundColor Yellow
+    Write-Host "Downloading a portable Python 3.12 (about 22 MB). This happens once, first run only,"
+    Write-Host "and it takes a minute or two. Nothing is installed on your PC: it all stays inside"
+    Write-Host "    $Work" -ForegroundColor DarkGray
+    Write-Host -NoNewline "Downloading portable Python ... "
+
+    $tmpDir = $env:TEMP
+    if (-not $tmpDir) { $tmpDir = [System.IO.Path]::GetTempPath() }
+    if (-not $tmpDir) { $tmpDir = $Work }
+    $tgz = Join-Path $tmpDir 'pastpack-python.tar.gz'
+    try {
+        Invoke-WebRequest -Uri $PortableUrl -OutFile $tgz -UseBasicParsing -ErrorAction Stop
+        $size = (Get-Item -LiteralPath $tgz).Length
+        Write-Host ("done (" + [math]::Round($size / 1MB, 1) + " MB).") -ForegroundColor Green
+        if ($size -lt 1000000) { throw "the downloaded file is too small ($size bytes)" }
+    }
+    catch {
+        Write-Host "failed." -ForegroundColor Yellow
+        Write-Host ("Reason: " + $_.Exception.Message) -ForegroundColor DarkGray
+        Write-Host "You can download it yourself and extract it into $Work :"
+        Write-Host $PortableUrl
+        return $null
+    }
+
+    Write-Host -NoNewline "Unpacking it (this takes a moment) ... "
+    try {
+        if (-not (Test-Path -LiteralPath $PortableDir)) {
+            New-Item -ItemType Directory -Path $PortableDir -Force | Out-Null
+        }
+        & tar.exe -xzf $tgz -C $PortableDir --strip-components=1
+        if ($LASTEXITCODE -ne 0) { throw "tar exited with code $LASTEXITCODE" }
+        Write-Host "done." -ForegroundColor Green
+    }
+    catch {
+        Write-Host "failed." -ForegroundColor Yellow
+        Write-Host ("Reason: " + $_.Exception.Message) -ForegroundColor DarkGray
+        Write-Host "You can download it yourself and extract it into $Work :"
+        Write-Host $PortableUrl
+        return $null
+    }
+    finally {
+        Remove-Item -LiteralPath $tgz -Force -ErrorAction SilentlyContinue
+    }
+
+    if (-not (Test-Path -LiteralPath $PortableExe)) {
+        Write-Host "The portable Python was unpacked but python.exe is not there." -ForegroundColor Yellow
+        return $null
+    }
+    Write-Host "Portable Python ready." -ForegroundColor Green
+    return @{ Exe = $PortableExe; Pre = @() }
 }
 
-$Python = Find-Python
-
-if (-not $Python) {
-    if (Test-Winget) {
-        Install-PythonWinget "Python was not found on this PC, so it has to be installed first." | Out-Null
-        $Python = Find-Python
-    }
+$Python = $null
+$found = Find-Python
+if ($found -and (Test-CandidateTk $found)) {
+    $Python = $found
+    Write-Host ("Python: " + $Python.Exe + " (has tkinter)") -ForegroundColor DarkGray
+}
+else {
+    if ($found) { Write-Host ("Python found at " + $found.Exe + " but it has no tkinter.") -ForegroundColor DarkGray }
+    $Python = Get-PortablePython
     if (-not $Python) {
-        Stop-WithMessage @"
-Python 3 was not found, and it could not be installed automatically.
-
-Install it by hand from: https://www.python.org/downloads/windows/
-During setup tick the box: "Add python.exe to PATH"
-Then run the install line again.
-"@
+        Write-Host ""
+        Write-Host "No usable Python with tkinter, so the window cannot open." -ForegroundColor Yellow
+        Write-Host "Install Python from: https://www.python.org/downloads/windows/"
+        Write-Host "During setup tick the box: 'tcl/tk and IDLE' and 'Add python.exe to PATH',"
+        Write-Host "then run the install line again."
+        Pause-BeforeExit
+        exit 1
     }
-    Write-Host ("Python is ready: " + $Python.Exe) -ForegroundColor Green
 }
 
 # True when the module imports. Warnings on stderr do not matter: exit code only.
@@ -215,27 +254,13 @@ Run this yourself, then try the install line again:
 }
 
 # ---------------------------------------------------------------------
-# 3) tkinter - the window needs it. It is missing on Windows Python
-#    builds installed without "tcl/tk and IDLE". Fix: install the winget
-#    Python build, which always includes tcl/tk, and use that Python.
+# 3) tkinter - the window needs it. It is checked before Python is chosen,
+#    so reaching this point with no tkinter means the portable build also
+#    failed to provide it; step 4 then offers the console engine.
 # ---------------------------------------------------------------------
 Write-Host -NoNewline "Checking tkinter ... "
 $hasTk = Test-PythonModule 'tkinter'
-if ($hasTk) { Write-Host "ok." -ForegroundColor Green }
-else {
-    Write-Host "missing." -ForegroundColor Yellow
-    if (Test-Winget) {
-        Install-PythonWinget "The window needs tkinter. Installing the winget Python build, which includes tcl/tk." | Out-Null
-        $fresh = Find-FreshPython
-        if ($fresh) {
-            $Python = $fresh
-            Write-Host ("Switching to: " + $Python.Exe) -ForegroundColor DarkGray
-        }
-        Write-Host -NoNewline "Checking tkinter again ... "
-        $hasTk = Test-PythonModule 'tkinter'
-        if ($hasTk) { Write-Host "ok." -ForegroundColor Green } else { Write-Host "still missing." -ForegroundColor Yellow }
-    }
-}
+if ($hasTk) { Write-Host "ok." -ForegroundColor Green } else { Write-Host "missing." -ForegroundColor Yellow }
 
 # ---------------------------------------------------------------------
 # 4) Program files - downloaded once, except the GUI which is refreshed
