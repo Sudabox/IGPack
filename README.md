@@ -3,7 +3,7 @@
 واجهة رسومية للسكربت بتاعك **v6.9**. المنطق نفسه، ونفس أسماء الملفات الناتجة، ونفس
 طريقة التقطيع — الواجهة بس بدّلت القوائم النصية بست خطوات، كل خطوة فيها اختيار واحد وزرار التالي.
 
-اسم الأداة **PastPack**، ونسخة الواجهة **v1.4** (فوق على الشمال). رقم **engine v6.9**
+اسم الأداة **PastPack**، ونسخة الواجهة **v1.5** (فوق على الشمال). رقم **engine v6.9**
 اللي تحت في السايدبار هو نسخة المحرّك اللي شغّالة، مش نسخة الواجهة.
 
 الشكل على نمط WinUtil: سايدبار غامق فيه الخطوات الستة بأرقامها، هيدر فيه اسم الأداة
@@ -70,7 +70,7 @@ irm https://raw.githubusercontent.com/Sudabox/cambridge-paper-pack/main/run.ps1 
 > الواجهة بتتحدّث كل مرة تلقائيًا (الملف صغير). المحرّك والـbat مش بيتغطّوا لو موجودين،
 > عشان منلمسش نسخة المحرّك اللي عندك.
 
-## ملفات الـrelease (v1.4)
+## ملفات الـrelease (v1.5)
 
 في صفحة الريلز أسماء نضيفة جاهزة للتحميل والبعت:
 
@@ -81,7 +81,7 @@ irm https://raw.githubusercontent.com/Sudabox/cambridge-paper-pack/main/run.ps1 
 | `cambridge_question_pack_v6.9.py` | المحرّك v6.9 |
 | `Run-Cambridge-Pack.bat` | تشغيل من ملفات موجودة على الجهاز |
 
-https://github.com/Sudabox/cambridge-paper-pack/releases/tag/v1.4
+https://github.com/Sudabox/cambridge-paper-pack/releases/tag/v1.5
 
 ## المتطلبات
 
@@ -195,7 +195,7 @@ https://github.com/Sudabox/cambridge-paper-pack/releases/tag/v1.4
 ملف الواجهة `cambridge_pack_gui.py` في الريبو (وهو نفسه `PastPack.py` في الـrelease):
 
 ```
-eb8b27944fc9d808ccdec88336ee7634291dbd14e1b5828aa4c8d17447af85eb
+5f13cab673171a6fe4e3f33ddf880db0343931459c88771673260ae98ef986e4
 ```
 
 ## اللي بيتكتب في الآخر
