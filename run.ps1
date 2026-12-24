@@ -8,14 +8,19 @@
 #
 #  اللي بيعمله بالترتيب:
 #    1) يدوّر على بايثون 3 (python أو py -3)
-#    2) يشوف PyMuPDF مسطّبة ولا لأ  (python -c "import fitz")
+#    2) يشوف PyMuPDF مسطّبة ولا لأ  (import pymupdf، وبعدها import fitz)
 #       مسطّبة -> بيعدّي على طول من غير أي تنزيل
 #       مش مسطّبة -> بيسطّبها مرة واحدة بس
 #    3) ينزّل الواجهة والسكربت الأصلي والـbat لو مش موجودين
 #    4) يفتح الواجهة، ولو حصل خطأ بيستنى ضغطة زرار قبل ما يقفل
+#
+#  ملاحظة مقصودة: مفيش "Stop" عام هنا. أوامر بايثون وpip بيكتبوا تحذيرات
+#  على stderr (زي تحذير fitz القديم)، وبوور شل بيحوّلها لأخطاء بتوقف
+#  السكربت لو ErrorActionPreference = Stop. عشان كده بنوجّه stderr للـnull
+#  وبنأكد على exit code، والتحذيرات مش بتوقف حاجة.
 # =====================================================================
 
-$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Continue'
 
 # عشان العربي يطلع صح في الكونسول
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
@@ -52,12 +57,12 @@ function Stop-WithMessage($msg) {
 
 # ---------------------------------------------------------------------
 # 1) بايثون — بندوّر على python ثم py -3 ونتأكد إنه فعلاً 3 وبيشتغل
+#    كل أمر خارجي بيتوجّه stderr بتاعه للـnull، والحكم على exit code بس
 # ---------------------------------------------------------------------
 $Python = $null
 foreach ($cand in @(@{ Exe = 'python'; Pre = @() }, @{ Exe = 'py'; Pre = @('-3') })) {
     if (-not (Get-Command $cand.Exe -ErrorAction SilentlyContinue)) { continue }
-    $argv = @($cand.Pre) + @('-c', 'import sys; sys.exit(0 if sys.version_info[0] >= 3 else 1)')
-    try { & $cand.Exe @argv *> $null } catch { continue }
+    & $cand.Exe @($cand.Pre + @('-c', 'import sys; sys.exit(0 if sys.version_info[0] >= 3 else 1)')) *> $null
     if ($LASTEXITCODE -eq 0) { $Python = $cand; break }
 }
 
@@ -71,24 +76,55 @@ if (-not $Python) {
 "@
 }
 
+# بيتأكد إن موديول معيّن بيتحمّل — التحذيرات على stderr مش بتهمنا، الـexit code هو الحكم
+function Test-PythonModule([string]$name) {
+    & $Python.Exe @($Python.Pre + @('-c', "import $name")) *> $null
+    return ($LASTEXITCODE -eq 0)
+}
+
+# تسطيب باكدج بـpip — بنلوج آخر كام سطر بس لو فشل، والتحذيرات مش بتوقف حاجة
+function Install-PdfLib([string[]]$pipArgs) {
+    $log = & $Python.Exe @($Python.Pre + @('-m', 'pip', 'install', '--disable-pip-version-check') + $pipArgs) 2>&1
+    $code = $LASTEXITCODE
+    if ($code -ne 0) {
+        Write-Host ""
+        $log | Select-Object -Last 8 | ForEach-Object { Write-Host ("    " + $_) -ForegroundColor DarkGray }
+    }
+    return $code
+}
+
 # ---------------------------------------------------------------------
-# 2) PyMuPDF — لو موجودة بنكمّل على طول، لو لأ بنسطّبها مرة واحدة
+# 2) PyMuPDF — الاسم الحديث pymupdf الأول، والقديم fitz كخطة بديلة
 # ---------------------------------------------------------------------
 Write-Host -NoNewline "بختبر PyMuPDF ... "
-& $Python.Exe @($Python.Pre + @('-c', 'import fitz')) *> $null
-if ($LASTEXITCODE -eq 0) {
+$pdfModule = $null
+foreach ($m in @('pymupdf', 'fitz')) {
+    if (Test-PythonModule $m) { $pdfModule = $m; break }
+}
+
+if ($pdfModule) {
     Write-Host "موجودة، مفيش داعي لتنزيل حاجة." -ForegroundColor Green
 }
 else {
     Write-Host "مش موجودة، هسطّبها مرة واحدة بس ..." -ForegroundColor Yellow
-    & $Python.Exe @($Python.Pre + @('-m', 'pip', 'install', '--disable-pip-version-check', '--no-deps', 'pymupdf'))
-    & $Python.Exe @($Python.Pre + @('-c', 'import fitz')) *> $null
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host "النسخة الخفيفة مش كفاية، بنسطّبها بالكامل ..." -ForegroundColor Yellow
-        & $Python.Exe @($Python.Pre + @('-m', 'pip', 'install', '--disable-pip-version-check', 'pymupdf'))
-        & $Python.Exe @($Python.Pre + @('-c', 'import fitz')) *> $null
+
+    # الأول النسخة الخفيفة (باكدج واحدة صغيرة)
+    Write-Host "  بنجرّب التحميل الخفيف ..." -ForegroundColor DarkGray
+    Install-PdfLib @('--no-deps', 'pymupdf') | Out-Null
+    foreach ($m in @('pymupdf', 'fitz')) {
+        if (Test-PythonModule $m) { $pdfModule = $m; break }
     }
-    if ($LASTEXITCODE -ne 0) {
+
+    # لو لسه مش شغالة، التسطيب الكامل مع الحاجات التابعة
+    if (-not $pdfModule) {
+        Write-Host "  النسخة الخفيفة مش كفاية، بنسطّبها بالكامل ..." -ForegroundColor DarkGray
+        Install-PdfLib @('pymupdf') | Out-Null
+        foreach ($m in @('pymupdf', 'fitz')) {
+            if (Test-PythonModule $m) { $pdfModule = $m; break }
+        }
+    }
+
+    if (-not $pdfModule) {
         Stop-WithMessage @"
 تسطيب PyMuPDF مكمّلش (ممكن النت ورا بروكسي أو الـpip قديم).
 شغّل السطر ده بنفسك وبعد كده جرّب تاني:
@@ -106,7 +142,7 @@ function Get-RepoFile($name) {
     if (Test-Path -LiteralPath $dest) { return }
     Write-Host -NoNewline "بنزّل $name ... "
     try {
-        Invoke-WebRequest -Uri "$RepoRaw/$name" -OutFile $dest -UseBasicParsing
+        Invoke-WebRequest -Uri "$RepoRaw/$name" -OutFile $dest -UseBasicParsing -ErrorAction Stop
     }
     catch {
         Stop-WithMessage "تنزيل $name فشل: $($_.Exception.Message)"
@@ -137,13 +173,9 @@ Write-Host ("المحرّك: " + $engine[0].Name) -ForegroundColor DarkGray
 # 4) التشغيل
 # ---------------------------------------------------------------------
 Write-Host "بفتح الواجهة ..." -ForegroundColor Green
-try {
-    & $Python.Exe @($Python.Pre + @((Join-Path $Work $GuiFile)))
-}
-catch {
-    Stop-WithMessage "حصل خطأ وانا بشغّل الواجهة:`n$($_.Exception.Message)"
-}
+& $Python.Exe @($Python.Pre + @((Join-Path $Work $GuiFile)))
+$guiCode = $LASTEXITCODE
 
-if ($LASTEXITCODE -ne $null -and $LASTEXITCODE -ne 0) {
-    Stop-WithMessage "الواجهة قفلت بكود خطأ $LASTEXITCODE — شوف الرسالة اللي فوق."
+if ($guiCode -ne $null -and $guiCode -ne 0) {
+    Stop-WithMessage "الواجهة قفلت بكود خطأ $guiCode — شوف الرسالة اللي فوق."
 }
