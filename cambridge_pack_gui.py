@@ -31,7 +31,7 @@ import tkinter.font as tkfont
 from tkinter import filedialog, messagebox, ttk
 
 APP_TITLE = "PastPack"
-APP_VERSION = "1.0"
+APP_VERSION = "1.5"
 
 
 def utf8_streams():
@@ -1376,7 +1376,7 @@ class App(tk.Tk):
 
         self.title("%s  -  v%s" % (APP_TITLE, APP_VERSION))
         self.geometry("1060x740")
-        self.minsize(980, 660)
+        self.minsize(860, 600)
         self.configure(bg=BG)
         self.base_font = pick_font(self, ("Segoe UI", "DejaVu Sans", "Helvetica"),
                                    "TkDefaultFont")
@@ -1391,6 +1391,7 @@ class App(tk.Tk):
         self._refresh_cache_label()
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self.after(120, self._drain)
+        self.bind("<Configure>", self._on_resize)
 
     # ------------------------------------------------------------ shell
     def _build(self):
@@ -1522,6 +1523,34 @@ class App(tk.Tk):
         if self.status_key:
             return T(self.status_key, *self.status_args)
         return self.status
+
+    def _on_resize(self, event=None):
+        """A new window size: give the paper a moment, then fit it to the new width."""
+        if event is not None and getattr(event, "widget", None) is not self:
+            return
+        job = getattr(self, "_resize_job", None)
+        if job is not None:
+            try:
+                self.after_cancel(job)
+            except Exception:
+                pass
+        self._resize_job = self.after(160, self._after_resize)
+
+    def _after_resize(self):
+        self._resize_job = None
+        layout = getattr(self, "_step_layout", None)
+        if layout is not None:
+            try:
+                layout()
+            except Exception:
+                pass
+        for name in ("preview_panel", "papers_panel"):
+            panel = getattr(self, name, None)
+            try:
+                if panel is not None and panel.winfo_exists():
+                    panel.refit()
+            except Exception:
+                pass
 
     def _working(self):
         """True while the program is fetching or reading something."""
@@ -2088,8 +2117,12 @@ class App(tk.Tk):
     def _step_paper(self):
         card = self._card("Paper", "Pick the session, then the paper.",
                           fill_height=True)
-        columns = tk.Frame(card.inner, bg=PANEL)
-        columns.pack(fill="x")
+        grid = tk.Frame(card.inner, bg=PANEL)
+        grid.pack(fill="both", expand=True)
+        grid.columnconfigure(0, weight=1)
+        grid.rowconfigure(1, weight=1)
+        columns = tk.Frame(grid, bg=PANEL)
+        columns.grid(row=0, column=0, sticky="ew")
         self.column_boxes = {}
         for index, code in enumerate(("M/J", "O/N", "F/M")):
             column = tk.Frame(columns, bg=PANEL)
@@ -2099,19 +2132,20 @@ class App(tk.Tk):
                               fg=INK, anchor=text_anchor(),
                               font=(self.base_font[0], 10, "bold"))
             header.pack(fill="x", pady=(0, 4))
-            outer, body = self._scroll_area(column, 140, 190)
+            outer, body = self._scroll_area(column, 84, 190)
             outer.pack(fill="both", expand=True)
             self.column_boxes[code] = (header, body)
         self.paper_rows = {}
         self._fill_papers()
 
-        holder = tk.Frame(card.inner, bg=PANEL)
-        holder.pack(fill="both", expand=True, pady=(10, 0))
+        holder = tk.Frame(grid, bg=PANEL)
+        holder.grid(row=1, column=0, sticky="nsew", pady=(6, 0))
         self.papers_panel = PreviewPanel(holder, self, self.base_font[0])
         self.papers_panel.pack(fill="both", expand=True)
 
-        row = tk.Frame(card.inner, bg=PANEL)
-        row.pack(fill="x", pady=(8, 0))
+        row = tk.Frame(grid, bg=PANEL)
+        row.grid(row=2, column=0, sticky="ew", pady=(8, 0))
+        self._step_layout = None
         self.undo_button = PillButton(row, "Undo", self._undo_paper, kind="ghost",
                                       height=28, font=(self.base_font[0], 9))
         self.undo_button.set_state(bool(self.paper.get()))
@@ -2258,6 +2292,8 @@ class App(tk.Tk):
             undo.set_state(bool(self.paper.get()))
         if self.step == 3 and self.paper_key != self._paper_key() and not self.loading:
             self._start_paper_read()        # the questions step was waiting for this
+        if self.step == 2 and self.paper.get():
+            self._start_paper_fetch()       # show the chosen paper under the columns
 
     # ------------------------------------------------------------ 4 questions
     def _paper_key(self):
@@ -2276,12 +2312,27 @@ class App(tk.Tk):
         self.preview_panel = PreviewPanel(paper_side, self, self.base_font[0])
         self.preview_panel.pack(fill="both", expand=True)
 
-        side = tk.Frame(split, bg=PANEL, width=360)
+        side = tk.Frame(split, bg=PANEL, width=340)
         side.pack(side=side_start(), fill="y")
         side.pack_propagate(False)
-        tk.Label(side, text=T("Type the numbers with commas, e.g. 1-5, 7a, 9(b)"),
-                 bg=PANEL, fg=MUTED, anchor=text_anchor(),
-                 font=(self.base_font[0], 9)).pack(fill="x")
+
+        def lay_out(event=None):
+            """A narrower window gets a narrower list, so the paper keeps its room."""
+            try:
+                width = split.winfo_width()
+            except Exception:
+                return
+            side.configure(width=340 if width > 1100 else 240)
+
+        self._step_layout = lay_out
+        split.bind("<Configure>", lay_out)
+        split.after(0, lay_out)
+        self.q_hint = tk.Label(side, text=T("Type the numbers with commas, e.g. 1-5, "
+                                            "7a, 9(b)"),
+                               bg=PANEL, fg=MUTED, anchor=text_anchor(),
+                               justify=text_justify(), wraplength=220,
+                               font=(self.base_font[0], 8))
+        self.q_hint.pack(fill="x")
         self.q_entry = tk.Entry(side, textvariable=self.q_text, font=self.base_font,
                                 relief="flat", bd=0, highlightthickness=1,
                                 highlightbackground=LINE, highlightcolor=ACCENT,
@@ -2292,7 +2343,7 @@ class App(tk.Tk):
         holder = tk.Frame(side, bg=PANEL)
         holder.pack(fill="both", expand=True)
         self.q_list = tk.Listbox(
-            holder, height=8, width=24, selectmode="browse", exportselection=False,
+            holder, height=4, width=24, selectmode="browse", exportselection=False,
             activestyle="none", font=self.base_font, bg="#FFFFFF", fg=INK,
             relief="flat", bd=0, highlightthickness=1, highlightbackground=LINE,
             selectbackground="#FFFFFF", selectforeground=INK, takefocus=0)
@@ -2307,8 +2358,8 @@ class App(tk.Tk):
         tk.Label(side, text=T("Chosen questions"), bg=PANEL, fg=INK,
                  anchor=text_anchor(), font=(self.base_font[0], 10, "bold")).pack(
             fill="x", pady=(10, 2))
-        outer, inner = self._scroll_area(side, 108, 330)
-        outer.pack(fill="x")
+        outer, inner = self._scroll_area(side, 84, 300)
+        outer.pack(fill="both", expand=True)
         self.chosen_box = inner
         self.chosen_count = tk.Label(side, text="", bg=PANEL, fg=INK,
                                      anchor=text_anchor(),
@@ -2623,17 +2674,19 @@ class App(tk.Tk):
         except Exception:
             pass
 
-    def start_preview(self, panel, path, page, zoom):
+    def start_preview(self, panel, path, page, zoom, fit_width=None):
         """Draw one page in the background. No Tk call happens in this thread."""
-        self.preview_token += 1
-        token = self.preview_token
+        panel.token = getattr(panel, "token", 0) + 1
+        token = panel.token              # one counter per panel: no crossed answers
         key = (str(path), int(page), None if zoom is None else round(zoom, 2))
         room = None
         if zoom is None:
-            try:
-                room = max(200, panel.canvas.winfo_width() - 20)
-            except Exception:
-                room = 600
+            room = fit_width if fit_width else None
+            if not room:
+                try:
+                    room = max(200, panel.canvas.winfo_width() - 20)
+                except Exception:
+                    room = 600
 
         def work():
             data = None
@@ -2671,7 +2724,7 @@ class App(tk.Tk):
     def _preview_page_event(self, token, panel, index, count, zoom, data, error,
                             key=None):
         """On the window's own thread: put the page on the canvas, then say it is there."""
-        if token != self.preview_token:
+        if token != getattr(panel, "token", 0):
             return                          # a newer page was asked for
         if panel is None or not panel.winfo_exists():
             return
@@ -2683,7 +2736,7 @@ class App(tk.Tk):
         if not panel.draw(index, count, zoom, data):
             self._set_status_key("The paper could not be opened.", (), ERR)
             return
-        if key is not None:
+        if key is not None and key[2] is not None:
             entry = (count, round(zoom, 2), data)
             self.preview_cache[key] = entry
             self.preview_cache[(key[0], index, round(zoom, 2))] = entry
@@ -3071,12 +3124,18 @@ class PreviewPanel(tk.Frame):
         self.zoom = 1.0
         self.photo = None
         self.fit = True
+        self.manual_zoom = False
+        self._fit_room = 0
+        self.rowconfigure(1, weight=1)
+        self.columnconfigure(0, weight=1)
         self._build()
+        self.bind("<Configure>", self._resized)
+        self.bind("<Map>", self._mapped)
 
     # ---------------- shell
     def _build(self):
         bar = tk.Frame(self, bg="#F7F9FB")
-        bar.pack(fill="x")
+        bar.grid(row=0, column=0, sticky="ew")
         self.prev_button = PillButton(bar, "<", lambda: self.turn(-1), kind="ghost",
                                       height=24, pad_x=9,
                                       font=(self.family, 9, "bold"), translate=False)
@@ -3105,7 +3164,7 @@ class PreviewPanel(tk.Frame):
         self.zoom_out_button.pack(side=side_end(), pady=5)
 
         body = tk.Frame(self, bg="#8D97A3")
-        body.pack(fill="both", expand=True)
+        body.grid(row=1, column=0, sticky="nsew")
         body.rowconfigure(1, weight=1)
         body.columnconfigure(1, weight=1)
         self.hr = tk.Canvas(body, height=16, bg="#EDF1F5", highlightthickness=0)
@@ -3125,6 +3184,7 @@ class PreviewPanel(tk.Frame):
         self.hbar.grid(row=2, column=1, sticky="ew")
         self.canvas.configure(yscrollcommand=self._yscroll,
                               xscrollcommand=self._xscroll)
+        self.canvas.bind("<Configure>", self._resized)
         self.canvas.bind("<MouseWheel>", self._wheel)
         self.canvas.bind("<Button-4>",
                          lambda event: self.canvas.yview_scroll(-1, "units"))
@@ -3134,7 +3194,7 @@ class PreviewPanel(tk.Frame):
         self.message = tk.Label(self, text="", bg=PANEL, fg=MUTED,
                                 anchor=text_anchor(), justify=text_justify(),
                                 wraplength=420, font=(self.family, 9))
-        self.message.pack(fill="x", padx=8, pady=(4, 0))
+        self.message.grid(row=2, column=0, sticky="ew", padx=8, pady=(4, 0))
         self.detail = tk.Label(self, text="", bg=PANEL, fg=ERR, anchor="w",
                                justify="left", wraplength=420,
                                font=(self.family, 8))
@@ -3145,8 +3205,8 @@ class PreviewPanel(tk.Frame):
 
     def _idle(self):
         self.message.configure(text="", fg=MUTED)
-        self.detail.pack_forget()
-        self.open_button.pack_forget()
+        self.detail.grid_remove()
+        self.open_button.grid_remove()
 
     def _wheel(self, event):
         step = -1 if getattr(event, "delta", 0) > 0 else 1
@@ -3160,6 +3220,7 @@ class PreviewPanel(tk.Frame):
             self.page = 0
             self.pages = 0
             self.fit = True
+            self.manual_zoom = False
         self._request()
 
     def turn(self, step):
@@ -3178,19 +3239,66 @@ class PreviewPanel(tk.Frame):
         if self.ZOOMS[index] != self.zoom:
             self.zoom = self.ZOOMS[index]
             self.fit = False
+            self.manual_zoom = True
             self._request()
 
     def fit_width(self):
         if not self.path:
             return
         self.fit = True
+        self.manual_zoom = False
         self._request()
+
+    def _resized(self, event=None):
+        """The panel or its canvas changed size: fit the page again once it settles."""
+        widget = getattr(event, "widget", None)
+        if event is not None and widget is not self and widget is not self.canvas:
+            return
+        job = getattr(self, "_resize_job", None)
+        if job is not None:
+            try:
+                self.after_cancel(job)
+            except Exception:
+                pass
+        self._resize_job = self.after(200, self._resize_done)
+
+    def _mapped(self, event=None):
+        if event is not None and getattr(event, "widget", None) is not self:
+            return
+        self.after(80, self._request)
+
+    def _resize_done(self):
+        self._resize_job = None
+        if not self.manual_zoom:
+            self.fit = True           # a fitted page follows the window by itself
+        self.refit()
+
+    def refit(self):
+        """The window changed size: a fitted page is drawn again at the new width."""
+        if not self.path:
+            return
+        try:
+            if not self.winfo_exists():
+                return
+        except Exception:
+            return
+        if self.fit:
+            self._request()
+        else:
+            self._draw_rulers()
 
     def _request(self):
         if not self.path:
             return
-        key = (self.path, self.page, None if self.fit else round(self.zoom, 2))
-        cached = self.app.preview_cache.get(key)
+        try:
+            room = self.canvas.winfo_width()
+        except Exception:
+            room = 0
+        if self.fit and room < 200:
+            self.after(150, self._request)  # the panel has no width yet: wait a moment
+            return
+        key = None if self.fit else (self.path, self.page, round(self.zoom, 2))
+        cached = self.app.preview_cache.get(key) if key is not None else None
         if cached is not None:
             pages, zoom, data = cached
             if self.draw(self.page, pages, zoom, data):
@@ -3204,7 +3312,8 @@ class PreviewPanel(tk.Frame):
                                 text="...", fill="#FFFFFF", font=(self.family, 16),
                                 tags="page")
         self.app.start_preview(self, self.path, self.page,
-                               None if self.fit else self.zoom)
+                               None if self.fit else self.zoom,
+                               fit_width=room if self.fit else None)
 
     def draw(self, page, pages, zoom, data):
         """Put the page on the canvas. True only when it is really there."""
@@ -3226,6 +3335,15 @@ class PreviewPanel(tk.Frame):
         self.zoom_label.configure(text="%d%%" % int(round(self.zoom * 100)))
         self._idle()
         self._draw_rulers()
+        if self.fit:
+            # the picture came back at some zoom: make sure it fills the panel now
+            page_width = photo.width() / max(0.01, self.zoom)
+            target = max(0.5, min(3.0, round(max(200, self.canvas.winfo_width() - 24)
+                                         / page_width, 2)))
+            if abs(target - self.zoom) > 0.03:
+                self.zoom = target
+                self.after(30, lambda: self.app.start_preview(self, self.path,
+                                                              self.page, target))
         return True
 
     def show_error(self, detail):
@@ -3234,9 +3352,10 @@ class PreviewPanel(tk.Frame):
         self.canvas.delete("page")
         self.message.configure(text=T("I could not show the paper."), fg=ERR)
         self.detail.configure(text=last[:300])
-        self.detail.pack(fill="x", padx=8, pady=(2, 0))
+        self.detail.grid(row=3, column=0, sticky="ew", padx=8, pady=(2, 0))
         if self.path and Path(self.path).exists():
-            self.open_button.pack(anchor=text_anchor(), padx=8, pady=(6, 6))
+            self.open_button.grid(row=4, column=0, sticky=text_anchor(),
+                                  padx=8, pady=(6, 6))
 
     def _open_reader(self):
         if self.path:
