@@ -70,7 +70,7 @@ irm https://raw.githubusercontent.com/Sudabox/cambridge-paper-pack/main/run.ps1 
 > الواجهة بتتحدّث كل مرة تلقائيًا (الملف صغير). المحرّك والـbat مش بيتغطّوا لو موجودين،
 > عشان منلمسش نسخة المحرّك اللي عندك.
 
-## ملفات الـrelease (v1.0)
+## ملفات الـrelease (v1.1)
 
 في صفحة الريلز أسماء نضيفة جاهزة للتحميل والبعت:
 
@@ -81,7 +81,7 @@ irm https://raw.githubusercontent.com/Sudabox/cambridge-paper-pack/main/run.ps1 
 | `cambridge_question_pack_v6.9.py` | المحرّك v6.9 |
 | `Run-Cambridge-Pack.bat` | تشغيل من ملفات موجودة على الجهاز |
 
-https://github.com/Sudabox/cambridge-paper-pack/releases/tag/v1.0
+https://github.com/Sudabox/cambridge-paper-pack/releases/tag/v1.1
 
 ## المتطلبات
 
