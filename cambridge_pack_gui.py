@@ -11,6 +11,7 @@ Put this file next to cambridge_question_pack.py and run it (or Run-Cambridge-Pa
 Python 3.8+ with tkinter, and the same PyMuPDF the script already needs.
 """
 
+import base64
 import importlib.util
 import json
 import os
@@ -797,6 +798,10 @@ class PillButton(tk.Canvas):
         """Fire the button the way a click would."""
         self._click()
 
+    def set_text(self, text):
+        self.text = text
+        self._paint(False)
+
     def _click(self, _event=None):
         if self._enabled and self.command:
             self.command()
@@ -932,7 +937,148 @@ class RadioRow(tk.Frame):
 
 
 # ---------------------------------------------------------------- window
+AR.update({
+    "Year": "السنة",
+    "Paper": "الورقة",
+    "Questions": "الأسئلة",
+    "Answers": "الإجابات",
+    "Generate": "التوليد",
+    "Step %d of %d": "الخطوة %d من %d",
+    "Choose the subject the pack is built from.":
+        "اختار المادة اللي الباكدج هيتعمل منها.",
+    "Pick the year. The exams that exist for that year come next.":
+        "اختار السنة. الامتحانات المتاحة للسنة دي هتظهر في الخطوة اللي بعدها.",
+    "Pick the session, then the paper.": "اختار الجلسة، وبعدين الورقة.",
+    "Tick the questions from the list, or type their numbers.":
+        "علّم على الأسئلة من القايمة، أو اكتب أرقامها.",
+    "The mark scheme, and where the two PDFs go.":
+        "ملف الإجابات، ومكان حفظ الملفين.",
+    "One button writes the two PDFs.": "زرار واحد بيكتب الملفين.",
+    "Next": "التالي",
+    "Back": "رجوع",
+    "Undo": "تراجع",
+    "Select": "اختار",
+    "Selected": "متختارة",
+    "Browse ...": "اختار فولدر ...",
+    "Mark scheme (answers)": "ملف الإجابات (mark scheme)",
+    "Generate exam": "ولّد الامتحان",
+    "Pick a subject first.": "اختار المادة الأول.",
+    "Pick a year first.": "اختار السنة الأول.",
+    "Pick a paper first.": "اختار الورقة الأول.",
+    "Choose at least one question.": "اختار سؤال واحد على الأقل.",
+    "Loading the years ...": "بيدوّر على السنوات ...",
+    "%d years available.": "السنوات المتاحة: %d",
+    "No years came back. Check the internet, then press Retry.":
+        "مفيش سنوات رجعت. اتأكد من الإنترنت وبعدين دوس «إعادة المحاولة».",
+    "Loading the papers ...": "بيدوّر على الأوراق ...",
+    "No papers in this session.": "مفيش أوراق في الجلسة دي.",
+    "No papers came back for that year.": "مفيش أوراق رجعت للسنة دي.",
+    "Paper %s": "ورقة %s",
+    "Reading the paper ...": "بيقرا الورقة ...",
+    "Type the numbers with commas, e.g. 1-5, 7a, 9(b)":
+        "اكتب الأرقام بفاصلة، مثال: 1-5, 7a, 9(b)",
+    "Chosen: %s": "المختار: %s",
+    "Nothing chosen yet.": "لسه مختارتش حاجة.",
+    "%s is not in this paper.": "%s مش موجود في الورقة دي.",
+    "Could not read the paper. Check the internet, then press Retry.":
+        "معرفتش أقرا الورقة. اتأكد من الإنترنت وبعدين دوس «إعادة المحاولة».",
+    "Where the two PDFs go:": "مكان الملفين:",
+    "Building ...": "بيولّد ...",
+    "Done. %s.": "تم. %s.",
+    "The two files:": "الملفين:",
+    "Nothing was written - the details are below.":
+        "مفيش ملفات اتكتبت — التفاصيل تحت.",
+    "Pick the step above first.": "اختار الخطوة اللي قبلها الأول.",
+    "Chosen questions": "الأسئلة اللي اخترتها",
+    "Preview Question Paper": "معاينة ورقة الأسئلة",
+    "Downloading the paper for the preview ...": "بينزّل الورقة للمعاينة ...",
+    "The paper could not be opened.": "مش قادر أفتح الورقة.",
+    "Preview open.": "المعاينة مفتوحة.",
+    "Fit width": "عرض الصفحة",
+    "Close": "قفل",
+    "Every question is in the list. A part like 7a or 9(b) is in the list too.":
+        "كل سؤال في القايمة، وأجزاء زي 7a أو 9(b) موجودة كمان.",
+})
+
+
+class StepItem(tk.Frame):
+    """One numbered step in the sidebar."""
+
+    def __init__(self, parent, number, label, family, command):
+        super().__init__(parent, bg=SIDEBAR, cursor="hand2", height=42)
+        self.pack_propagate(False)
+        self.family = family
+        self.number = number
+        self.command = command
+        self.active = False
+        self.done = False
+        self.enabled = False
+        self.mark = tk.Frame(self, bg=SIDEBAR, width=3)
+        self.mark.pack(side=side_start(), fill="y")
+        self.badge = tk.Canvas(self, width=24, height=24, bg=SIDEBAR,
+                               highlightthickness=0)
+        self.badge.pack(side=side_start(), padx=gap(12, 10))
+        self.label = tk.Label(self, text=T(label), bg=SIDEBAR, fg=SIDE_TEXT,
+                              anchor=text_anchor(), font=(family, 10))
+        self.label.pack(side=side_start(), fill="both", expand=True)
+        for widget in (self, self.badge, self.label, self.mark):
+            widget.bind("<Button-1>", lambda event: self.command())
+            widget.bind("<Enter>", self._enter)
+            widget.bind("<Leave>", self._leave)
+        self._paint()
+
+    def _paint(self, bg=None, fore=None):
+        bg = bg or (ACCENT if self.active else SIDEBAR)
+        if fore is None:
+            if self.active:
+                fore = "#FFFFFF"
+            elif self.enabled:
+                fore = SIDE_TEXT
+            else:
+                fore = "#59636F"
+        self.configure(bg=bg)
+        self.badge.configure(bg=bg)
+        self.label.configure(bg=bg, fg=fore,
+                             font=(self.family, 10,
+                                   "bold" if self.active else "normal"))
+        self.mark.configure(bg=("#FFFFFF" if self.active else bg))
+        self.badge.delete("all")
+        if self.done and not self.active:
+            self.badge.create_oval(2, 2, 22, 22, outline="", fill=GO)
+            draw_icon(self.badge, "check", "#FFFFFF", 24)
+        else:
+            self.badge.create_oval(2, 2, 22, 22, outline=fore, width=1.4)
+            self.badge.create_text(12, 12, text=str(self.number), fill=fore,
+                                   font=(self.family, 9, "bold"))
+
+    def _enter(self, _event=None):
+        if not self.active and self.enabled:
+            self._paint(SIDE_HOVER, "#FFFFFF")
+
+    def _leave(self, _event=None):
+        if not self.active:
+            self._paint()
+
+    def set_state(self, active=False, done=False, enabled=False):
+        self.active = bool(active)
+        self.done = bool(done)
+        self.enabled = bool(enabled)
+        self._paint()
+
+
 class App(tk.Tk):
+    """Six steps, one at a time: subject, year, paper, questions, answers, generate."""
+
+    STEPS = ("Subject", "Year", "Paper", "Questions", "Answers", "Generate")
+    TITLES = (
+        ("Subject", "Choose the subject the pack is built from."),
+        ("Year", "Pick the year. The exams that exist for that year come next."),
+        ("Paper", "Pick the session, then the paper."),
+        ("Questions", "Tick the questions from the list, or type their numbers."),
+        ("Answers", "The mark scheme, and where the two PDFs go."),
+        ("Generate", "One button writes the two PDFs."),
+    )
+
     def __init__(self, engine, engine_path):
         super().__init__()
         self.engine = engine
@@ -941,38 +1087,44 @@ class App(tk.Tk):
         self.avail = engine.Availability(self.cache, say=self._say)
         self.events = queue.Queue()
         self.busy = False
-        self.scanning = False        # a year scan is running in the background
-        self.scan_token = 0          # only the newest scan's answer is used
-        self._years_note = None      # the line under the year list, redrawn on a flip
-        self._papers_done_state = None   # the last "done" line on the Papers tab
-        self.last_output = None
-        self.current_tab = "subject"
+        self.step = 0
+        self.max_step = 0
+        self.token = 0
         self.lang = load_language()
         set_language_globals(self.lang)
 
-        remembered = self.avail.last() or {}
-        subject = remembered.get("subject")
-        if subject not in engine.SUBJECTS:
-            subject = "0625" if "0625" in engine.SUBJECTS else sorted(engine.SUBJECTS)[0]
-        self.subject = tk.StringVar(value=subject)
-        self.sessions = {code: tk.BooleanVar(value=(code == "M/J"))
-                         for code in ("M/J", "O/N", "F/M")}
-        self.papers = {code: tk.BooleanVar(value=(code == "11"))
-                       for code in engine.CANDIDATE_PAPERS}
-        self.years_all = []          # every year in the list, in display order
-        self.year_ticked = set()     # the ones with a tick, the ones that get built
-        self.q_mode = tk.StringVar(value="all")
-        self.q_count = tk.IntVar(value=5)
-        self.q_text = tk.StringVar(value="1-5")
+        self.subject = tk.StringVar(value="")
+        self.year = tk.StringVar(value="")
+        self.session = tk.StringVar(value="")
+        self.paper = tk.StringVar(value="")
+        self.q_text = tk.StringVar(value="")
         self.include_ms = tk.BooleanVar(value=True)
-        self.debug = tk.BooleanVar(value=False)
-        self.open_when_done = tk.BooleanVar(value=True)
         self.outdir = tk.StringVar(value=str(HERE))
 
+        self.years = []            # every year the subject has, newest first
+        self.years_for = None      # the subject those years belong to
+        self.papers_for = None     # (subject, year) the paper lists belong to
+        self.paper_parts = {}      # question -> its part letters
+        self.paper_subs = {}       # question -> {letter: [romans]}
+        self.papers = {}           # session code -> paper codes that exist
+        self.paper_key = None      # (subject, year, session, paper) the questions belong to
+        self.paper_info = None
+        self.paper_items = []      # every (question, part) this paper can offer
+        self.chosen = []           # the (question, part) he picked
+        self.q_error = ""
+        self.loading = False
+        self.status = ""
+        self.status_key = None
+        self.status_args = ()
+        self.status_fg = MUTED
+        self.log_lines = []
+        self.result = None
+        self.last_error = ""
+        self.missing = tk.StringVar(value="")
+
         self.title("%s  -  v%s" % (APP_TITLE, APP_VERSION))
-        self.geometry("1020x700")
-        self.minsize(1020, 700)
-        self.resizable(False, False)
+        self.geometry("1060x740")
+        self.minsize(980, 660)
         self.configure(bg=BG)
         self.base_font = pick_font(self, ("Segoe UI", "DejaVu Sans", "Helvetica"),
                                    "TkDefaultFont")
@@ -981,330 +1133,288 @@ class App(tk.Tk):
         global NATIVE_RTL
         NATIVE_RTL = detect_native_rtl(self.base_font[0])
 
-        self._chrome()
-        self._tab_subject()
-        self._tab_papers()
-        self._tab_options()
-        self._tab_run()
-        self.show_tab(self.current_tab)
-        self._restore_last()
-        self.refresh_status()
+        self._build()
+        self._remember()
+        self._render()
         self.after(120, self._drain)
 
-    # ------------------------------------------------------------ chrome
-    PAGES = {
-        "subject": ("Subject", "Choose the subject the pack is built from"),
-        "papers": ("Papers", "Tick the years, the sessions and the paper codes"),
-        "options": ("Options", "How many questions, and where the PDFs go"),
-        "run": ("Run", "One button builds the pack"),
-    }
+    # ------------------------------------------------------------ shell
+    def _build(self):
+        self.side = tk.Frame(self, bg=SIDEBAR, width=196)
+        self.side.pack(side=side_start(), fill="y")
+        self.side.pack_propagate(False)
 
-    def _chrome(self):
-        side = tk.Frame(self, bg=SIDEBAR, width=184)
-        side.pack(side=side_start(), fill="y")
-        side.pack_propagate(False)
-
-        brand = tk.Frame(side, bg=SIDEBAR, height=80)
+        brand = tk.Frame(self.side, bg=SIDEBAR, height=86)
         brand.pack(fill="x")
         brand.pack_propagate(False)
-        logo = tk.Canvas(brand, width=24, height=24, bg=SIDEBAR, highlightthickness=0)
-        if RTL:
-            logo.place(x=184 - 16, y=22, anchor="ne")
-        else:
-            logo.place(x=16, y=22)
-        draw_icon(logo, "book", "#FFFFFF", 24, 1.7)
-        for text, colour, size, weight, top, left in (
-                ("PastPack", "#FFFFFF", 11, "bold", 16, 50),
-                (T("Cambridge past papers"), SIDE_TEXT, 8, "normal", 48, 16)):
-            label = tk.Label(brand, text=text, bg=SIDEBAR, fg=colour,
-                             font=(self.base_font[0], size, weight))
-            if RTL:
-                label.place(x=184 - left, y=top, anchor="ne")
-            else:
-                label.place(x=left, y=top)
+        logo = tk.Canvas(brand, width=26, height=26, bg=SIDEBAR, highlightthickness=0)
+        logo.pack(side=side_start(), padx=gap(16, 10), pady=(22, 0))
+        draw_icon(logo, "book", "#FFFFFF", 26)
+        words = tk.Frame(brand, bg=SIDEBAR)
+        words.pack(side=side_start(), pady=(22, 0))
+        tk.Label(words, text=APP_TITLE, bg=SIDEBAR, fg="#FFFFFF",
+                 font=(self.base_font[0], 12, "bold"), anchor="w").pack(fill="x")
+        tk.Label(words, text=T("Cambridge past papers"), bg=SIDEBAR, fg=SIDE_TEXT,
+                 font=(self.base_font[0], 8), anchor="w").pack(fill="x")
 
-        tk.Frame(side, bg=SIDE_LINE, height=1).pack(fill="x", padx=14, pady=(0, 10))
+        self.step_items = []
+        for index, name in enumerate(self.STEPS):
+            item = StepItem(self.side, index + 1, name, self.base_font[0],
+                            lambda i=index: self._jump(i))
+            item.pack(fill="x")
+            self.step_items.append(item)
 
-        self.nav = {}
-        for key, label, icon in (("subject", "Subject", "book"),
-                                 ("papers", "Papers", "pages"),
-                                 ("options", "Options", "sliders"),
-                                 ("run", "Run", "play")):
-            item = NavItem(side, label, icon, self.base_font[0],
-                           command=lambda k=key: self.show_tab(k))
-            item.pack(fill="x", pady=2)
-            self.nav[key] = item
-
-        tk.Label(side, text="engine v%s" % getattr(self.engine, "VERSION", "?"),
-                 bg=SIDEBAR, fg="#6C7887", anchor=text_anchor(),
-                 font=(self.base_font[0], 8)).pack(side="bottom", fill="x", padx=16, pady=12)
+        foot = tk.Frame(self.side, bg=SIDEBAR)
+        foot.pack(side="bottom", fill="x", pady=14)
+        version = "engine v%s" % getattr(self.engine, "VERSION", "6.9")
+        tk.Label(foot, text=version, bg=SIDEBAR, fg="#6C7A89",
+                 font=(self.base_font[0], 8), anchor="w").pack(fill="x", padx=16)
 
         right = tk.Frame(self, bg=BG)
         right.pack(side=side_start(), fill="both", expand=True)
 
-        head = tk.Frame(right, bg=PANEL, height=68)
-        head.pack(side="top", fill="x")
-        head.pack_propagate(False)
-        box = tk.Frame(head, bg=PANEL)
-        if RTL:
-            box.place(relx=1.0, x=-22, y=14, anchor="ne")
-        else:
-            box.place(x=22, y=14)
-        self.page_title = tk.Label(box, text="", bg=PANEL, fg=INK, anchor=text_anchor(),
-                                   font=(self.base_font[0], 14, "bold"))
-        self.page_title.pack(anchor=text_anchor())
-        self.page_sub = tk.Label(box, text="", bg=PANEL, fg=MUTED, anchor=text_anchor(),
-                                 font=(self.base_font[0], 9))
-        self.page_sub.pack(anchor=text_anchor(), pady=(2, 0))
+        head = tk.Frame(right, bg=BG)
+        head.pack(fill="x", padx=24, pady=(20, 6))
+        titles = tk.Frame(head, bg=BG)
+        titles.pack(side=side_start(), fill="x", expand=True)
+        self.title_label = tk.Label(titles, text="", bg=BG, fg=INK,
+                                    font=(self.base_font[0], 17, "bold"),
+                                    anchor=text_anchor())
+        self.title_label.pack(fill="x")
+        self.subtitle_label = tk.Label(titles, text="", bg=BG, fg=MUTED,
+                                       anchor=text_anchor(), justify=text_justify(),
+                                       font=(self.base_font[0], 10))
+        self.subtitle_label.pack(fill="x", pady=(2, 0))
+        corner = tk.Frame(head, bg=BG)
+        corner.pack(side=side_end(), anchor="n")
+        self.lang_button = PillButton(corner, "English" if self.lang == "ar" else "عربي",
+                                      self.toggle_language, kind="quiet", height=28,
+                                      font=(self.base_font[0], 9), translate=False)
+        self.lang_button.pack(side=side_end())
+        tk.Label(corner, text="v%s" % APP_VERSION, bg=BG, fg=MUTED,
+                 font=(self.base_font[0], 8)).pack(side=side_end(), padx=gap(0, 8))
 
-        corner = tk.Frame(head, bg=PANEL)
-        if RTL:
-            corner.place(x=22, y=18, anchor="nw")
-        else:
-            corner.place(relx=1.0, x=-22, y=18, anchor="ne")
-        tk.Label(corner, text="v%s" % APP_VERSION, bg=PANEL,
-                 fg=MUTED, font=(self.base_font[0], 9)).pack(side=side_end())
-        self.language_button = PillButton(
-            corner, "English" if RTL else "عربي", self.toggle_language,
-            kind="quiet", height=26, pad_x=10, translate=False,
-            font=(self.base_font[0], 9))
-        self.language_button.pack(side=side_start(), padx=gap(10, 0))
-        tk.Frame(right, bg=LINE, height=1).pack(side="top", fill="x")
+        line = tk.Frame(right, bg=LINE, height=1)
+        line.pack(fill="x", side="bottom")
+        self.foot = tk.Frame(right, bg=PANEL, height=62)
+        self.foot.pack(fill="x", side="bottom")
+        self.foot.pack_propagate(False)
 
-        foot = tk.Frame(right, bg=PANEL, height=34,
-                        highlightbackground=LINE, highlightthickness=1)
-        foot.pack(side="bottom", fill="x")
-        foot.pack_propagate(False)
-        self.status_right = tk.Label(foot, text="", bg=PANEL, fg=MUTED,
-                                     font=(self.base_font[0], 8), anchor="e")
-        self.status_right.pack(side=side_end(), padx=14)
-        self.status_left = tk.Label(foot, text="", bg=PANEL, fg=INK,
-                                    font=(self.base_font[0], 8), anchor=text_anchor())
-        self.status_left.pack(side=side_start(), padx=14)
-
-        holder = tk.Frame(right, bg=BG)
-        holder.pack(side="top", fill="both", expand=True)
-        self.view = tk.Canvas(holder, bg=BG, highlightthickness=0, bd=0)
-        self.view.pack(side=side_start(), fill="both", expand=True)
-        self.vbar = ttk.Scrollbar(holder, orient="vertical", command=self.view.yview)
-        self.view.configure(yscrollcommand=self._on_scroll)
-        self.body = tk.Frame(self.view, bg=BG)
-        self._body_window = self.view.create_window((18, 14), window=self.body,
-                                                    anchor="nw")
-        self.body.bind("<Configure>", self._body_changed)
-        self.view.bind("<Configure>", self._view_resized)
-        self.view.bind("<Enter>", lambda event: self._wheel(True))
-        self.view.bind("<Leave>", lambda event: self._wheel(False))
-        self.pages = {}
-
-    def _body_changed(self, _event=None):
-        self.view.configure(scrollregion=self.view.bbox("all"))
-
-    def _view_resized(self, event):
-        self.view.itemconfigure(self._body_window, width=max(200, event.width - 36))
-        self._body_changed()
-
-    def _on_scroll(self, first, last):
-        if float(last) - float(first) >= 0.999:
-            self.vbar.pack_forget()
-        else:
-            self.vbar.pack(side=side_end(), fill="y")
-        self.view.yview_moveto(first)
-
-    def _wheel(self, inside):
-        for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
-            if inside:
-                self.bind_all(sequence, self._scroll_wheel)
-            else:
-                self.unbind_all(sequence)
-
-    def _scroll_wheel(self, event):
-        if isinstance(event.widget, (tk.Listbox, tk.Text)):
-            return                      # those scroll themselves
-        if getattr(event, "num", None) == 4:
-            step = -1
-        elif getattr(event, "num", None) == 5:
-            step = 1
-        else:
-            step = -1 if event.delta > 0 else 1
-        self.view.yview_scroll(step, "units")
-
-    def page(self, key):
-        frame = tk.Frame(self.body, bg=BG)
-        self.pages[key] = frame
-        return frame
-
-    def show_tab(self, key):
-        self.current_tab = key
-        for name, item in self.nav.items():
-            item.set_active(name == key)
-        title, sub = self.PAGES.get(key, ("", ""))
-        self.page_title.configure(text=T(title))
-        self.page_sub.configure(text=T(sub))
-        for name, frame in self.pages.items():
-            if name == key:
-                frame.pack(fill="both", expand=True)
-            else:
-                frame.pack_forget()
-        self.view.yview_moveto(0)
-        self.after_idle(self._body_changed)
+        self.body = tk.Frame(right, bg=BG)
+        self.body.pack(fill="both", expand=True, padx=24, pady=(4, 0))
+        self.back_button = PillButton(self.foot, "Back", self._back, kind="ghost",
+                                      height=34, pad_x=18,
+                                      font=(self.base_font[0], 10))
+        self.next_button = PillButton(self.foot, "Next", self._next, kind="primary",
+                                      height=34, pad_x=26,
+                                      font=(self.base_font[0], 10, "bold"))
+        self.hint_label = tk.Label(self.foot, text="", bg=PANEL, fg=MUTED,
+                                   anchor=text_anchor(), justify=text_justify(),
+                                   font=(self.base_font[0], 9))
 
     # ------------------------------------------------------------ helpers
-    def card(self, parent, title, subtitle=None, expand=False):
-        """A rounded white panel with a heading, the way WinUtil groups its settings."""
-        card = Card(parent, page_bg=BG, auto_height=not expand)
-        card.pack(fill="both" if expand else "x", expand=expand, pady=(0, 10))
-        inner = card.inner
-        tk.Label(inner, text=T(title), bg=PANEL, fg=INK, anchor=text_anchor(),
-                 font=(self.base_font[0], 10, "bold")).pack(fill="x")
+    def _card(self, title, subtitle=None):
+        card = Card(self.body, page_bg=BG, pad=16)
+        card.pack(fill="x", pady=(0, 12))
+        if title:
+            tk.Label(card.inner, text=T(title), bg=PANEL, fg=INK,
+                     font=(self.base_font[0], 12, "bold"),
+                     anchor=text_anchor()).pack(fill="x")
         if subtitle:
-            tk.Label(inner, text=T(subtitle), bg=PANEL, fg=MUTED, anchor=text_anchor(),
-                     justify=text_justify(), wraplength=700,
-                     font=(self.base_font[0], 9)).pack(fill="x", pady=(3, 9))
-        else:
-            tk.Frame(inner, bg=PANEL, height=8).pack(fill="x")
-        return inner
+            tk.Label(card.inner, text=T(subtitle), bg=PANEL, fg=MUTED,
+                     anchor=text_anchor(), justify=text_justify(),
+                     font=(self.base_font[0], 9)).pack(fill="x", pady=(1, 8))
+        return card
 
-    # ------------------------------------------------------------ language
+    def _status_label(self, parent, pady=(8, 0)):
+        self.status_label = tk.Label(parent, text=self._status_text(), bg=PANEL,
+                                     fg=self.status_fg, anchor=text_anchor(),
+                                     justify=text_justify(),
+                                     font=(self.base_font[0], 9))
+        self.status_label.pack(fill="x", pady=pady)
+        return self.status_label
+
+    def _status_text(self):
+        if self.status_key:
+            return T(self.status_key, *self.status_args)
+        return self.status
+
+    def _set_status(self, text="", fg=MUTED):
+        """A sentence that is already in the right language."""
+        self.status = text
+        self.status_key = None
+        self.status_args = ()
+        self.status_fg = fg
+        label = getattr(self, "status_label", None)
+        if label is not None and label.winfo_exists():
+            label.configure(text=text, fg=fg)
+
+    def _set_status_key(self, key, args=(), fg=MUTED):
+        """A sentence kept as a key, so a language flip redraws it in the new one."""
+        self.status_key = key
+        self.status_args = tuple(args)
+        self.status = T(key, *args)
+        self.status_fg = fg
+        label = getattr(self, "status_label", None)
+        if label is not None and label.winfo_exists():
+            label.configure(text=self.status, fg=fg)
+
+    def _say(self, text):
+        self.events.put(("log", str(text)))
+
+    def _log(self, text, tag=None):
+        self.events.put(("log", str(text), tag))
+
     def toggle_language(self):
-        """Swap the whole window between English and Arabic, keeping every choice."""
         self.apply_language("en" if self.lang == "ar" else "ar")
 
     def apply_language(self, code):
         if code == self.lang:
             return
-        try:
-            state = self.capture_state()
-        except Exception:
-            self.append_log(traceback.format_exc(), "err")
-            state = None
         self.lang = code
         set_language_globals(code)
         save_language(code)
         try:
             for child in self.winfo_children():
                 child.destroy()
-            self.pages = {}
-            self.nav = {}
-            self._chrome()
-            self._tab_subject()
-            self._tab_papers()
-            self._tab_options()
-            self._tab_run()
-            if state:
-                self.restore_state(state)
-            else:
-                self.show_tab("subject")
-            self.set_busy(self.busy)
-            self.refresh_status()
+            self.status_label = None
+            self.status = ""             # an old sentence would be in the old language
+            self.status_fg = MUTED
+            self._build()
+            self._render()
         except Exception:
-            self.append_log(traceback.format_exc(), "err")
-            self.show_status("Language switch failed - see the log.", (), ERR)
-            messagebox.showerror(
-                APP_TITLE,
-                vis(tr("The language could not be switched. Everything you picked "
-                       "is still there; the details are in the log.")),
-                parent=self)
+            self.last_error = traceback.format_exc()
+            messagebox.showerror(APP_TITLE, self.last_error, parent=self)
 
-    def show_status(self, key, args=(), fg=None):
-        """The line next to the Generate button, kept as a key so it can be redrawn."""
-        self._status = (key, tuple(args), fg)
-        self.run_status.configure(text=T(key, *args),
-                                  fg=fg or MUTED)
+    # ------------------------------------------------------------ steps
+    def _jump(self, index):
+        if index <= self.max_step:
+            self.step = index
+            self._render()
+            return
+        self._say_missing(index)
 
-    def capture_state(self):
-        """Everything the window holds that a redraw would otherwise lose."""
-        tags = {}
-        for name in ("ok", "warn", "err"):
-            tags[name] = [str(index) for index in self.log_text.tag_ranges(name)]
-        return {
-            "tab": self.current_tab,
-            "years": list(self.years_all),
-            "year_sel": sorted(self.year_ticked),
-            "log": self.log_text.get("1.0", "end-1c"),
-            "log_tags": tags,
-            "progress": self.progress.value,
-            "scroll": self.view.yview()[0],
-        }
+    def _say_missing(self, index):
+        """He pressed a step that is not open yet: say what is still missing."""
+        for earlier in range(index):
+            if not self._ready(earlier):
+                self.hint_label.configure(text=T(self._missing(earlier)), fg=WARN)
+                return
+        self.hint_label.configure(text=T("Pick the step above first."), fg=WARN)
 
-    def restore_state(self, state):
-        self.years_all = list(state["years"])
-        self.year_ticked = set(state["year_sel"])
-        self.draw_years()
-        if self.subject.get() in self.subject_codes:
-            index = self.subject_codes.index(self.subject.get())
-            self.subject_list.selection_clear(0, "end")
-            self.subject_list.selection_set(index)
-            self.subject_list.see(index)
-        self._refresh_subject()
-        self.log_text.configure(state="normal")
-        self.log_text.insert("1.0", state["log"])
-        for name, flat in (state.get("log_tags") or {}).items():
-            for start, end in zip(flat[0::2], flat[1::2]):
-                self.log_text.tag_add(name, start, end)
-        self.log_text.see("end")
-        self.log_text.configure(state="disabled")
-        key, args, fg = getattr(self, "_status", ("Ready.", (), MUTED))
-        self.run_status.configure(text=T(key, *args),
-                                  fg=fg or MUTED)
-        if state["progress"]:
-            self.progress.set(state["progress"])
-        self.show_tab(state["tab"])
-        self.after_idle(lambda: self.view.yview_moveto(state["scroll"]))
+    def _next(self):
+        if not self._ready(self.step):
+            return
+        self.step = min(self.step + 1, len(self.STEPS) - 1)
+        self.max_step = max(self.max_step, self.step)
+        self._render()
 
-    def _say(self, text):
-        """The engine's availability messages go to the log."""
-        self.events.put(("log", text + "\n"))
+    def _back(self):
+        if self.step > 0:
+            self.step -= 1
+            self._render()
 
-    def log(self, text, tag=None):
-        self.events.put(("log", text if text.endswith("\n") else text + "\n", tag))
+    def _ready(self, index):
+        if index == 0:
+            return bool(self.subject.get())
+        if index == 1:
+            return bool(self.year.get())
+        if index == 2:
+            return bool(self.paper.get())
+        if index == 3:
+            return bool(self.chosen)
+        return True
 
-    def set_busy(self, busy):
-        self.busy = busy
-        for widget in (self.gen_button, self.papers_gen_button, self.scan_button,
-                       self.show_button):
-            if hasattr(widget, "set_state"):
-                widget.set_state(not busy)
-            else:
-                widget.configure(state="disabled" if busy else "normal")
+    def _missing(self, index):
+        if index == 0 and not self.subject.get():
+            return "Pick a subject first."
+        if index == 1 and not self.year.get():
+            return "Pick a year first."
+        if index == 2 and not self.paper.get():
+            return "Pick a paper first."
+        if index == 3 and not self.chosen:
+            return "Choose at least one question."
+        return ""
 
-    def _restore_last(self):
-        """Years and the last paper he used, straight from the index (no network)."""
+    def _render(self):
+        for child in self.body.winfo_children():
+            child.destroy()
+        self.status_label = None
+        self.token += 1
+        title, subtitle = self.TITLES[self.step]
+        self.title_label.configure(
+            text=T("%s  -  %s", T("Step %d of %d", self.step + 1, len(self.STEPS)),
+                   T(title)))
+        self.subtitle_label.configure(text=T(subtitle))
+        for index, item in enumerate(self.step_items):
+            item.set_state(active=(index == self.step),
+                           done=(index < self.step and self._ready(index)),
+                           enabled=(index <= self.max_step))
+        builders = (self._step_subject, self._step_year, self._step_paper,
+                    self._step_questions, self._step_answers, self._step_generate)
+        builders[self.step]()
+        self._update_footer()
+
+    def _update_footer(self):
+        for widget in (self.back_button, self.next_button, self.hint_label):
+            widget.pack_forget()
+        if self.step > 0:
+            self.back_button.pack(side=side_start(), padx=gap(16, 0), pady=13)
+        if self.step < len(self.STEPS) - 1:
+            self.next_button.set_text(T("Next"))
+            self.next_button.set_state(self._ready(self.step) and not self.busy)
+            self.next_button.pack(side=side_end(), padx=gap(0, 16), pady=13)
+        missing = self._missing(self.step)
+        if missing:
+            self.hint_label.configure(text=T(missing), fg=MUTED)
+            self.hint_label.pack(side=side_start(), padx=gap(16, 0), fill="x",
+                                 expand=True)
+
+    # ------------------------------------------------------------ data
+    def _remember(self):
+        """Start on the subject he used last time, and nothing else."""
         remembered = self.avail.last() or {}
-        try:
-            years = [int(y) for y in
-                     self.avail.entry(self.subject.get()).get("years", {})]
-        except Exception:
-            years = []
-        if years:
-            self.set_years(years)
-        if remembered.get("session") in self.sessions:
-            for code, var in self.sessions.items():
-                var.set(code == remembered["session"])
-        if remembered.get("paper") in self.papers:
-            for code, var in self.papers.items():
-                var.set(code == remembered["paper"])
+        subject = remembered.get("subject")
+        if subject in self.engine.SUBJECTS:
+            self.subject.set(subject)
+        elif "0625" in self.engine.SUBJECTS:
+            self.subject.set("0625")
+        else:
+            self.subject.set(sorted(self.engine.SUBJECTS)[0])
 
-    # ------------------------------------------------------------ subject
-    def _tab_subject(self):
-        page = self.page("subject")
-        card = self.card(page, "Subject",
-                         "Pick the subject first. Everything on the Papers tab belongs to it.")
-        row = tk.Frame(card, bg=PANEL)
-        row.pack(fill="both", expand=True)
+    def _reset_below(self, step):
+        """Anything a change at this step invalidates is dropped."""
+        if step <= 1:
+            self.year.set("")
+            self.years = []
+            self.years_for = None
+        if step <= 2:
+            self.papers = {}
+            self.papers_for = None
+            self.session.set("")
+            self.paper.set("")
+        if step <= 3:
+            self.paper_key = None
+            self.paper_info = None
+            self.paper_items = []
+            self.chosen = []
+            self.q_text.set("")
+            self.q_error = ""
 
-        left = tk.Frame(row, bg=PANEL)
-        left.pack(side=side_start(), fill="y")
+    # ------------------------------------------------------------ 1 subject
+    def _step_subject(self):
+        card = self._card("Subject", "Choose the subject the pack is built from.")
+        box = tk.Frame(card.inner, bg=PANEL)
+        box.pack(fill="x")
         self.subject_list = tk.Listbox(
-            left, width=44, height=12, activestyle="none", exportselection=False,
+            box, height=11, width=44, activestyle="none", exportselection=False,
             font=self.base_font, bg="#FFFFFF", fg=INK, relief="flat", bd=0,
             highlightthickness=1, highlightbackground=LINE,
             selectbackground=ACCENT, selectforeground="#FFFFFF")
-        self.subject_list.pack(side=side_start(), fill="y")
-        scroll = ttk.Scrollbar(left, orient="vertical", command=self.subject_list.yview)
-        scroll.pack(side=side_start(), fill="y")
-        self.subject_list.configure(yscrollcommand=scroll.set)
-
+        self.subject_list.pack(side=side_start(), fill="x", expand=True)
+        bar = ttk.Scrollbar(box, orient="vertical", command=self.subject_list.yview)
+        bar.pack(side=side_start(), fill="y")
+        self.subject_list.configure(yscrollcommand=bar.set)
         self.subject_codes = sorted(self.engine.SUBJECTS)
         for code in self.subject_codes:
             entry = self.engine.SUBJECTS[code]
@@ -1316,1009 +1426,861 @@ class App(tk.Tk):
             self.subject_list.see(index)
         self.subject_list.bind("<<ListboxSelect>>", self._on_subject)
 
-        right = tk.Frame(row, bg=PANEL)
-        right.pack(side=side_start(), fill="both", expand=True, padx=gap(18, 0))
-        self.subject_name = tk.Label(right, text="", bg=PANEL, fg=INK,
-                                     font=(self.base_font[0], 12, "bold"),
-                                     anchor=text_anchor())
-        self.subject_name.pack(fill="x")
-        self.subject_note = tk.Label(right, text="", bg=PANEL, fg=MUTED,
-                                     anchor=text_anchor(), justify=text_justify(),
-                                     wraplength=360, font=(self.base_font[0], 9))
-        self.subject_note.pack(fill="x", pady=(4, 10))
-        self.subject_folder = tk.Label(right, text="", bg=PANEL, fg=MUTED,
-                                       anchor=text_anchor(), justify=text_justify(),
-                                       wraplength=360, font=(self.base_font[0], 9))
-        self.subject_folder.pack(fill="x")
-
-        buttons = tk.Frame(right, bg=PANEL)
-        buttons.pack(fill="x", pady=(14, 0))
-        PillButton(buttons, "Next: Papers  >", lambda: self.show_tab("papers"),
-                   kind="primary", height=32, pad_x=16,
-                   font=(self.base_font[0], 9)).pack(side=side_start())
-        steps = self.card(page, "How it works", None, expand=True)
-        for line in ("1.  Subject  -  pick the subject.",
-                     "2.  Papers  -  tick the years, the sessions and the paper codes.",
-                     "3.  Options  -  every question, the first few, or a list you type; "
-                     "where the PDFs go.",
-                     "4.  Run  -  one button. It fetches what it needs, cuts the questions "
-                     "out and writes <code>-questions.pdf and <code>-mark-scheme.pdf, "
-                     "the same names the script always used."):
-            tk.Label(steps, text=T(line), bg=PANEL, fg=MUTED, anchor=text_anchor(),
-                     justify=text_justify(), font=(self.base_font[0], 9),
-                     wraplength=690).pack(fill="x", pady=1)
-        self._refresh_subject()
-
     def _on_subject(self, _event=None):
         picked = self.subject_list.curselection()
         if not picked:
             return
         code = self.subject_codes[picked[0]]
         if code == self.subject.get():
-            return                       # the same subject, nothing to load again
+            return
         self.subject.set(code)
-        self._refresh_subject()
-        self.refresh_status()
-        self.auto_load_years()           # the years come by themselves
+        self._reset_below(1)
+        self.max_step = max(self.max_step, 1)
+        self._update_footer()
 
-    def _refresh_subject(self):
-        code = self.subject.get()
-        entry = self.engine.SUBJECTS.get(code, "")
-        name = entry if isinstance(entry, str) else entry[0]
-        level = getattr(self.engine, "DEFAULT_LEVEL", "IGCSE") \
-            if isinstance(entry, str) else entry[1]
-        self.subject_name.configure(text="%s  %s" % (code, name))
-        self.subject_note.configure(
-            text=T("Level: %s.  Papers for this subject are chosen on the Papers tab, "
-                    "then Generate on the Run tab cuts the questions out and writes the "
-                    "two PDFs with the same names the script always uses.", level))
-        count, size = self.engine.cache_usage(self.cache)
-        self.subject_folder.configure(
-            text=T("Paper folder: %s\n%d files already there, %s.",
-                    self.cache, count, self.engine.human_size(size)))
-
-    # ------------------------------------------------------------ papers
-    def _tab_papers(self):
-        page = self.page("papers")
-
-        years_card = self.card(page, "Years",
-                               "Click a year to tick it. The years load by themselves when "
-                               "you pick a subject; Scan asks the sites again. Offline, "
-                               "type a year and press Add.")
-        tools_row = tk.Frame(years_card, bg=PANEL)
-        tools_row.pack(fill="x")
-        self.scan_button = self.small_button(tools_row, "Scan years", self.on_scan_years,
-                                             primary=True)
-        self.scan_button.pack(side=side_start())
-        self.year_entry = tk.Entry(tools_row, width=7, font=self.base_font, relief="flat",
-                                   bd=0, highlightthickness=1, highlightbackground=LINE,
-                                   highlightcolor=ACCENT, justify="center")
-        self.year_entry.pack(side=side_start(), padx=gap(12, 0), ipady=4)
-        self.small_button(tools_row, "Add", self.on_add_year).pack(
-            side=side_start(), padx=gap(6, 0))
-        self.small_button(tools_row, "Remove ticked", self.on_remove_year).pack(
-            side=side_start(), padx=gap(6, 0))
-        self.small_button(tools_row, "Newest first", self.on_sort_years).pack(
-            side=side_start(), padx=gap(6, 0))
-
-        note_row = tk.Frame(years_card, bg=PANEL)
-        note_row.pack(fill="x", pady=(6, 0))
-        self.years_note = tk.Label(note_row, text="", bg=PANEL, fg=MUTED,
-                                   anchor=text_anchor(), justify=text_justify(),
-                                   font=(self.base_font[0], 9))
-        self.retry_years = self.small_button(note_row, "Retry", self.on_scan_years)
-        self.years_note.pack(side=side_start(), fill="x", expand=True)
-        self._draw_years_note()
-
-        row = tk.Frame(years_card, bg=PANEL)
-        row.pack(fill="x", pady=(8, 0))
-        column = tk.Frame(row, bg=PANEL)
-        column.pack(side=side_start())
-        box = tk.Frame(column, bg=PANEL)
-        box.pack(side="top", anchor="e" if RTL else "w")
-        self.year_list = tk.Listbox(box, width=20, height=4, selectmode="browse",
-                                    exportselection=False, font=self.base_font,
-                                    relief="flat", bd=0, highlightthickness=1,
-                                    highlightbackground=LINE,
-                                    selectbackground=ACCENT, selectforeground="#FFFFFF",
-                                    activestyle="none", takefocus=0)
+    # ------------------------------------------------------------ 2 year
+    def _step_year(self):
+        card = self._card("Year",
+                          "Pick the year. The exams that exist for that year come next.")
+        box = tk.Frame(card.inner, bg=PANEL)
+        box.pack(fill="x")
+        self.year_list = tk.Listbox(
+            box, height=8, width=12, activestyle="none", exportselection=False,
+            font=self.base_font, bg="#FFFFFF", fg=INK, relief="flat", bd=0,
+            highlightthickness=1, highlightbackground=LINE,
+            selectbackground=ACCENT, selectforeground="#FFFFFF")
         self.year_list.pack(side=side_start())
-        year_bar = ttk.Scrollbar(box, orient="vertical", command=self.year_list.yview)
-        year_bar.pack(side=side_start(), fill="y")
-        self.year_list.configure(yscrollcommand=year_bar.set)
-        self.year_list.bind("<Button-1>", self.on_year_click)
-        self.year_list.bind("<space>", self.on_year_key)
-        self.year_list.bind("<Return>", self.on_year_key)
-        tk.Label(column, text=T("Ticked years are the ones that will be generated."),
-                 bg=PANEL, fg=ACCENT, anchor=text_anchor(), justify=text_justify(),
-                 font=(self.base_font[0], 8)).pack(side="top", fill="x", pady=(5, 0))
-        tk.Label(row, text=T("One row per year. Scan fills this from the sites;\n"
-                              "offline, type a year in the box above and press Add.\n"
-                              "Newest first puts the latest session on top."),
-                 bg=PANEL, fg=MUTED, justify=text_justify(), anchor="ne" if RTL else "nw",
-                 font=(self.base_font[0], 9)).pack(side=side_start(),
-                                                   padx=gap(18, 0), pady=2)
+        bar = ttk.Scrollbar(box, orient="vertical", command=self.year_list.yview)
+        bar.pack(side=side_start(), fill="y")
+        self.year_list.configure(yscrollcommand=bar.set)
+        self.year_list.bind("<<ListboxSelect>>", self._on_year)
+        self._fill_years()
 
-        gen_card = self.card(page, "Generate",
-                             "Pick the year and the session here, then press Generate. "
-                             "The questions PDF and the mark scheme go to the output "
-                             "folder.")
-        pick_row = tk.Frame(gen_card, bg=PANEL)
-        pick_row.pack(fill="x")
-        tk.Label(pick_row, text=T("Year:"), bg=PANEL, fg=INK,
-                 font=(self.base_font[0], 10)).pack(side=side_start())
-        self.gen_year = ttk.Combobox(pick_row, state="readonly", width=9,
-                                     font=self.base_font, values=[])
-        self.gen_year.pack(side=side_start(), padx=gap(8, 24))
-        self.gen_year.bind("<<ComboboxSelected>>", self._on_gen_year)
-        tk.Label(pick_row, text=T("Session:"), bg=PANEL, fg=INK,
-                 font=(self.base_font[0], 10)).pack(side=side_start())
-        self.gen_session = ttk.Combobox(pick_row, state="readonly", width=24,
-                                        font=self.base_font, values=[])
-        self.gen_session.pack(side=side_start(), padx=gap(8, 0))
-        self.gen_session.bind("<<ComboboxSelected>>", self._on_gen_session)
-        self._gen_session_labels = {}
+        self.retry_year_button = PillButton(card.inner, "Retry", self._start_years,
+                                            kind="ghost", height=28,
+                                            font=(self.base_font[0], 9))
+        self._status_label(card.inner)
+        if self.status and not self.years:
+            self.retry_year_button.pack(anchor=text_anchor(), pady=(6, 0))
+        if not self.years and self.years_for != self.subject.get():
+            self._start_years()
 
-        act_row = tk.Frame(gen_card, bg=PANEL)
-        act_row.pack(fill="x", pady=(10, 0))
-        self.papers_gen_button = PillButton(act_row, "Generate pack",
-                                            self.on_papers_generate, kind="go",
-                                            height=40, pad_x=26, radius=9,
-                                            font=(self.base_font[0], 12, "bold"),
-                                            min_width=190)
-        self.papers_gen_button.pack(side=side_start())
-        self.papers_note = tk.Label(act_row, text="", bg=PANEL, fg=MUTED,
-                                    anchor=text_anchor(), justify=text_justify(),
-                                    wraplength=430, font=(self.base_font[0], 9))
-        self.papers_note.pack(side=side_start(), padx=gap(18, 0), fill="x",
-                              expand=True)
-        self.papers_progress = ProgressBar(gen_card, height=6)
-        self.papers_progress.pack(fill="x", pady=(10, 2))
-        self.papers_result = tk.Label(gen_card, text="", bg=PANEL, fg=OK,
-                                      anchor=text_anchor(), justify=text_justify(),
-                                      wraplength=860, font=(self.base_font[0], 10, "bold"))
-        self.papers_result.pack(fill="x")
-        self.papers_files = tk.Label(gen_card, text="", bg=PANEL, fg=INK,
-                                     anchor="w", justify="left", font=self.mono_font)
-        self.papers_files.pack(fill="x")
-
-        sess_card = self.card(page, "Sessions", None)
-        sess_row = tk.Frame(sess_card, bg=PANEL)
-        sess_row.pack(fill="x")
-        for code, (_, _, label) in self.engine.SESSIONS.items():
-            CheckRow(sess_row, vis("%s  (%s)" % (tr(label), code)), self.sessions[code],
-                     self.base_font[0], self.refresh_status,
-                     translate=False).pack(side=side_start(), padx=gap(0, 22))
-
-        papers_card = self.card(page, "Paper codes",
-                                "Tick the components to cut. Check availability marks the ones "
-                                "this subject really has.")
-        grid = tk.Frame(papers_card, bg=PANEL)
-        grid.pack(fill="x")
-        for index, code in enumerate(self.engine.CANDIDATE_PAPERS):
-            column = 8 - (index % 9) if RTL else index % 9
-            CheckRow(grid, code, self.papers[code], self.base_font[0],
-                     self.refresh_status).grid(row=index // 9, column=column,
-                                               sticky="w", padx=gap(0, 18), pady=3)
-        button_row = tk.Frame(papers_card, bg=PANEL)
-        button_row.pack(fill="x", pady=(8, 0))
-        self.show_button = self.small_button(button_row, "Check availability",
-                                             self.on_check_papers, primary=True)
-        self.show_button.pack(side=side_start())
-        self.small_button(button_row, "All",
-                          lambda: self.set_all_papers(True)).pack(side=side_start(),
-                                                                  padx=gap(8, 0))
-        self.small_button(button_row, "None",
-                          lambda: self.set_all_papers(False)).pack(side=side_start(),
-                                                                   padx=gap(8, 0))
-
-        preview_card = self.card(page, "Will be generated", None)
-        self.preview = tk.Text(preview_card, height=4, relief="flat", bd=0,
-                               font=self.mono_font, bg="#F7F9FB", fg=INK,
-                               highlightthickness=1, highlightbackground=LINE,
-                               wrap="none")
-        self.preview.tag_configure("rtl", justify="right")
-        self.preview.pack(fill="both", expand=True)
-        self.preview.configure(state="disabled")
-    def small_button(self, parent, text, command, primary=False):
-        return PillButton(parent, text, command,
-                          kind="primary" if primary else "ghost",
-                          height=30, font=(self.base_font[0], 9))
-
-    def set_all_papers(self, value):
-        for var in self.papers.values():
-            var.set(value)
-        self.refresh_status()
-
-    def on_add_year(self):
-        text = self.year_entry.get().strip()
-        if not re.fullmatch(r"20\d\d", text):
-            messagebox.showwarning(APP_TITLE, T("Type a four-digit year, e.g. 2021."),
-                                   parent=self)
+    def _fill_years(self):
+        widget = getattr(self, "year_list", None)
+        if widget is None or not widget.winfo_exists():
             return
-        if text not in self.years_all:
-            self.years_all.append(text)
-        self.year_ticked.add(text)
-        self.year_entry.delete(0, "end")
-        self.draw_years()
-        self.refresh_status()
+        widget.delete(0, "end")
+        for year in self.years:
+            widget.insert("end", "  " + year)
+        if self.year.get() in self.years:
+            index = self.years.index(self.year.get())
+            widget.selection_set(index)
+            widget.see(index)
 
-    def on_year_click(self, event):
-        index = self.year_list.nearest(event.y)
-        if 0 <= index < len(self.years_all):
-            self.toggle_year(self.years_all[index])
-        return "break"
-
-    def on_year_key(self, event):
-        index = self.year_list.index("active")
-        if 0 <= index < len(self.years_all):
-            self.toggle_year(self.years_all[index])
-        return "break"
-
-    def toggle_year(self, year):
-        if year in self.year_ticked:
-            self.year_ticked.discard(year)
-        else:
-            self.year_ticked.add(year)
-        self.draw_years()
-        self.refresh_status()
-
-    def draw_years(self):
-        """One row per year, a tick in front of the ones that will be built."""
-        self.year_list.delete(0, "end")
-        for year in self.years_all:
-            ticked = year in self.year_ticked
-            mark = "\u2713  " if ticked else "   "
-            row = (year + "  " + mark.strip()) if RTL else (mark + year)
-            self.year_list.insert("end", row)
-            self.year_list.itemconfig(
-                self.year_list.size() - 1,
-                foreground=INK if ticked else MUTED,
-                background="#EAF2FC" if ticked else "#FFFFFF")
-        self.year_list.selection_clear(0, "end")
-
-    def on_remove_year(self):
-        self.years_all = [year for year in self.years_all
-                          if year not in self.year_ticked]
-        self.year_ticked.clear()
-        self.draw_years()
-        self.refresh_status()
-
-    def on_sort_years(self):
-        self.years_all = sorted(self.years_all, key=lambda y: int(y), reverse=True)
-        self.draw_years()
-        self.refresh_status()
-
-    def set_years(self, years):
-        self.apply_years(years, keep_ticks=False)
-
-    def apply_years(self, years, keep_ticks=False):
-        """Replace the list, keeping the years he already ticked when they survive."""
-        years = [str(year) for year in sorted(set(years), reverse=True)]
-        keep = {year for year in self.year_ticked if year in set(years)}
-        self.years_all = years
-        self.year_ticked = (keep if keep_ticks and keep else set(years[:1]))
-        self.draw_years()
-        self.refresh_status()
-
-    def show_years_note(self, key, args=(), fg=None, retry=False):
-        """The line under the year list: searching, how many, or what went wrong."""
-        self._years_note = (key, tuple(args), fg or MUTED, retry)
-        self._draw_years_note()
-
-    def _draw_years_note(self):
-        note = getattr(self, "years_note", None)
-        if note is None:
+    def _on_year(self, _event=None):
+        picked = self.year_list.curselection()
+        if not picked:
             return
-        if not self._years_note:
-            note.configure(text="")
-            self.retry_years.pack_forget()
+        year = self.years[picked[0]]
+        if year == self.year.get():
             return
-        key, args, fg, retry = self._years_note
-        note.configure(text=T(key, *args), fg=fg)
-        if retry:
-            if not self.retry_years.winfo_manager():
-                self.retry_years.pack(side=side_start(), padx=gap(0, 10),
-                                      before=note)
-        else:
-            self.retry_years.pack_forget()
+        self.year.set(year)
+        self._reset_below(2)
+        self.max_step = max(self.max_step, 2)
+        self._update_footer()
 
-    def auto_load_years(self):
-        """A subject he just picked: the years are read straight away, on their own."""
+    def _start_years(self):
+        """Read the years for the subject: the local index first, then the sites."""
         subject = self.subject.get()
-        self.scan_token += 1
-        token = self.scan_token
+        if not subject or self.loading:
+            return
+        self.loading = True
+        self._set_status_key("Loading the years ...", (), ACCENT)
+        retry = getattr(self, "retry_year_button", None)
+        if retry is not None and retry.winfo_exists():
+            retry.pack_forget()
         try:
             known = [int(year) for year in self.avail.entry(subject).get("years", {})]
         except Exception:
             known = []
         if known:
-            self.apply_years(known, keep_ticks=False)
-            self.log("Years for %s from the last scan: %s"
-                     % (subject, ", ".join(str(year)
-                                           for year in sorted(known, reverse=True))))
-        else:
-            self.years_all = []
-            self.year_ticked = set()
-            self.draw_years()
-            self.refresh_status()
-        self.start_year_scan(token, subject)
-
-    def start_year_scan(self, token, subject):
-        """Ask the sites in the background, so the window never waits."""
-        self.scanning = True
-        self.show_years_note("Searching for years ...", (), ACCENT, retry=False)
-        self.show_status("Searching for years ...", (), MUTED)
+            self.years = [str(year) for year in sorted(known, reverse=True)]
+            self.years_for = subject
+            self._fill_years()
+        token = self.token
 
         def work():
             try:
                 years = list(self.avail.years(subject))
             except Exception:
-                self.log(traceback.format_exc(), "warn")
+                self._log(traceback.format_exc(), "err")
                 years = None
             self.events.put(("years", (token, subject, years)))
 
         threading.Thread(target=work, daemon=True).start()
 
     def _years_event(self, token, subject, years):
-        if token != self.scan_token:
+        if subject != self.subject.get():
             return                      # he moved on to another subject
-        self.scanning = False
+        self.loading = False
+        retry = getattr(self, "retry_year_button", None)
+        shown = retry is not None and retry.winfo_exists()
         if years is None:
-            self.show_years_note("Could not read the years. Check the internet, "
-                                 "then press Retry.", (), WARN, retry=True)
-            self.show_status("Could not read the years.", (), WARN)
-            self.log("Reading the years for %s failed. Press Retry on the Papers tab."
-                     % subject, "warn")
-        elif years:
-            self.apply_years(years, keep_ticks=True)
-            self.show_years_note("%d years found.", (len(years),), OK, retry=False)
-            self.show_status("%d years found.", (len(years),), OK)
+            self._set_status_key("Could not read the years. Check the internet, "
+                                   "then press Retry.", (), WARN)
+            if shown:
+                retry.pack(anchor=text_anchor(), pady=(6, 0))
+            return
+        if not years:
+            self._set_status_key("No years came back. Check the internet, then press "
+                                   "Retry.", (), WARN)
+            if shown:
+                retry.pack(anchor=text_anchor(), pady=(6, 0))
+            return
+        self.years = [str(year) for year in sorted(set(years), reverse=True)]
+        self.years_for = subject
+        self._fill_years()
+        self._set_status_key("%d years available.", (len(self.years),), OK)
+        if shown:
+            retry.pack_forget()
+        if not self.year.get() and self.step == 1:
+            self._update_footer()
+
+    # ------------------------------------------------------------ 3 paper
+    def _step_paper(self):
+        card = self._card("Paper", "Pick the session, then the paper.")
+        columns = tk.Frame(card.inner, bg=PANEL)
+        columns.pack(fill="x")
+        self.column_boxes = {}
+        for index, code in enumerate(("M/J", "O/N", "F/M")):
+            column = tk.Frame(columns, bg=PANEL)
+            column.pack(side=side_start(), fill="both", expand=True,
+                        padx=gap(0, 12) if index < 2 else gap(0, 0))
+            header = tk.Label(column, text=T(self.engine.SESSIONS[code][2]), bg=PANEL,
+                              fg=INK, anchor=text_anchor(),
+                              font=(self.base_font[0], 10, "bold"))
+            header.pack(fill="x", pady=(0, 4))
+            outer, body = self._scroll_area(column, 322, 190)
+            outer.pack(fill="both", expand=True)
+            self.column_boxes[code] = (header, body)
+        self.paper_rows = {}
+        self._fill_papers()
+
+        row = tk.Frame(card.inner, bg=PANEL)
+        row.pack(fill="x", pady=(8, 0))
+        self.undo_button = PillButton(row, "Undo", self._undo_paper, kind="ghost",
+                                      height=28, font=(self.base_font[0], 9))
+        self.undo_button.set_state(bool(self.paper.get()))
+        self.undo_button.pack(side=side_start())
+        self.retry_paper_button = PillButton(row, "Retry", self._start_papers,
+                                             kind="ghost", height=28,
+                                             font=(self.base_font[0], 9))
+        self.preview_button = PillButton(row, "Preview Question Paper",
+                                         self._open_preview, kind="primary",
+                                         height=28, font=(self.base_font[0], 9))
+        self.preview_button.set_state(bool(self.paper.get()))
+        self.preview_button.pack(side=side_start(), padx=gap(10, 0))
+        self._status_label(card.inner)
+        if not self.papers and self.papers_for != (self.subject.get(), self.year.get()):
+            self._start_papers()
+
+    def _fill_papers(self):
+        boxes = getattr(self, "column_boxes", None)
+        if not boxes:
+            return
+        for code, (header, body) in boxes.items():
+            header.configure(fg=INK)
+            for child in body.winfo_children():
+                child.destroy()
+            codes = self.papers.get(code)
+            if self.loading and not codes:
+                tk.Label(body, text="...", bg="#F7F9FB", fg=MUTED,
+                         font=(self.base_font[0], 9)).pack(pady=10)
+                continue
+            if not codes:
+                header.configure(fg="#9AA5B1")
+                tk.Label(body, text=T("No papers in this session."), bg="#F7F9FB",
+                         fg="#9AA5B1", justify=text_justify(),
+                         wraplength=210, anchor=text_anchor(),
+                         font=(self.base_font[0], 9)).pack(fill="x", pady=12, padx=10)
+                continue
+            for paper in codes:
+                selected = (code == self.session.get()
+                            and str(paper) == self.paper.get())
+                bg = "#E4EFFB" if selected else "#F7F9FB"
+                line = tk.Frame(body, bg=bg)
+                line.pack(fill="x")
+                label = tk.Label(line, text=T("Paper %s", paper), bg=bg, fg=INK,
+                                 anchor=text_anchor(),
+                                 font=(self.base_font[0], 10,
+                                       "bold" if selected else "normal"))
+                label.pack(side=side_start(), fill="x", expand=True, padx=gap(10, 4),
+                           pady=6)
+                button = PillButton(line, "Selected" if selected else "Select",
+                                    lambda s=code, p=paper: self._select_paper(s, p),
+                                    kind="primary" if not selected else "ghost",
+                                    height=24, pad_x=10,
+                                    font=(self.base_font[0], 8))
+                button.set_state(not selected)
+                button.pack(side=side_end(), padx=gap(0, 8), pady=5)
+                self.paper_rows[(code, str(paper))] = (line, label, button)
+
+    def _select_paper(self, session, paper):
+        if session == self.session.get() and str(paper) == self.paper.get():
+            return
+        self.session.set(session)
+        self.paper.set(str(paper))
+        self._reset_below(3)
+        self.max_step = max(self.max_step, 3)
+        self._fill_papers()
+        if getattr(self, "undo_button", None) is not None:
+            self.undo_button.set_state(True)
+        if getattr(self, "preview_button", None) is not None:
+            self.preview_button.set_state(True)
+        self._update_footer()
+
+    def _undo_paper(self):
+        self.session.set("")
+        self.paper.set("")
+        self._reset_below(3)
+        self._fill_papers()
+        if getattr(self, "undo_button", None) is not None:
+            self.undo_button.set_state(False)
+        if getattr(self, "preview_button", None) is not None:
+            self.preview_button.set_state(False)
+        self._update_footer()
+
+    def _start_papers(self):
+        """Ask the sites which papers exist for this subject and year, all sessions."""
+        subject, year = self.subject.get(), self.year.get()
+        if not (subject and year) or self.loading:
+            return
+        self.loading = True
+        self.papers = {}
+        self.papers_for = None
+        self._set_status_key("Loading the papers ...", (), ACCENT)
+        retry = getattr(self, "retry_paper_button", None)
+        if retry is not None and retry.winfo_exists():
+            retry.pack_forget()
+        self._fill_papers()
+        token = self.token
+
+        def work():
+            found = {}
+            try:
+                for code in ("M/J", "O/N", "F/M"):
+                    found[code] = list(self.avail.papers(subject, int(year), code))
+            except Exception:
+                self._log(traceback.format_exc(), "err")
+                found = None
+            self.events.put(("papers", (token, subject, year, found)))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _papers_event(self, token, subject, year, found):
+        if (subject, year) != (self.subject.get(), self.year.get()):
+            return
+        self.loading = False
+        retry = getattr(self, "retry_paper_button", None)
+        shown = retry is not None and retry.winfo_exists()
+        if found is None:
+            self._set_status_key("No papers came back for that year.", (), WARN)
+            self._fill_papers()
+            if shown:
+                retry.pack(anchor=text_anchor(), pady=(6, 0))
+            return
+        self.papers = found
+        self.papers_for = (subject, year)
+        self._fill_papers()
+        total = sum(len(codes) for codes in found.values())
+        self._set_status_key("%d papers found.", (total,), OK if total else WARN)
+        if shown:
+            retry.pack_forget()
+
+    # ------------------------------------------------------------ 4 questions
+    def _paper_key(self):
+        return (self.subject.get(), self.year.get(), self.session.get(),
+                self.paper.get())
+
+    def _step_questions(self):
+        card = self._card("Questions",
+                          "Tick the questions from the list, or type their numbers.")
+        top = tk.Frame(card.inner, bg=PANEL)
+        top.pack(fill="x")
+        tk.Label(top, text=T("Type the numbers with commas, e.g. 1-5, 7a, 9(b)"),
+                 bg=PANEL, fg=MUTED, anchor=text_anchor(),
+                 font=(self.base_font[0], 9)).pack(side=side_start())
+        self.q_entry = tk.Entry(top, textvariable=self.q_text, font=self.base_font,
+                                relief="flat", bd=0, highlightthickness=1,
+                                highlightbackground=LINE, highlightcolor=ACCENT,
+                                justify=text_anchor() == "e" and "right" or "left")
+        self.q_entry.pack(side=side_start(), fill="x", expand=True, padx=gap(10, 0),
+                          ipady=4)
+        self.q_text.trace_add("write", lambda *args: self._sync_from_text())
+
+        holder = tk.Frame(card.inner, bg=PANEL)
+        holder.pack(fill="both", expand=True, pady=(10, 0))
+        self.q_list = tk.Listbox(
+            holder, height=11, width=26, selectmode="browse", exportselection=False,
+            activestyle="none", font=self.base_font, bg="#FFFFFF", fg=INK,
+            relief="flat", bd=0, highlightthickness=1, highlightbackground=LINE,
+            selectbackground="#FFFFFF", selectforeground=INK, takefocus=0)
+        self.q_list.pack(side=side_start(), fill="both", expand=True)
+        bar = ttk.Scrollbar(holder, orient="vertical", command=self.q_list.yview)
+        bar.pack(side=side_start(), fill="y")
+        self.q_list.configure(yscrollcommand=bar.set)
+        self.q_list.bind("<Button-1>", self._on_q_click)
+        self.q_list.bind("<space>", self._on_q_key)
+        self.q_list.bind("<Return>", self._on_q_key)
+
+        side = tk.Frame(holder, bg=PANEL)
+        side.pack(side=side_start(), fill="both", expand=True, padx=gap(14, 0))
+        tk.Label(side, text=T("Chosen questions"), bg=PANEL, fg=INK,
+                 anchor=text_anchor(), font=(self.base_font[0], 10, "bold")).pack(
+            fill="x")
+        outer, inner = self._scroll_area(side, 196, 300)
+        outer.pack(fill="both", expand=True, pady=(4, 6))
+        self.chosen_box = inner
+        self.chosen_count = tk.Label(side, text="", bg=PANEL, fg=INK,
+                                     anchor=text_anchor(),
+                                     font=(self.base_font[0], 10, "bold"))
+        self.chosen_count.pack(fill="x")
+        self.q_error_label = tk.Label(side, text="", bg=PANEL, fg=ERR,
+                                      anchor=text_anchor(), justify=text_justify(),
+                                      wraplength=420, font=(self.base_font[0], 9))
+        self.q_error_label.pack(fill="x", pady=(6, 0))
+        tk.Label(side, text=T("Every question is in the list. A part like 7a or 9(b) "
+                              "is in the list too."), bg=PANEL, fg=MUTED,
+                 anchor=text_anchor(), justify=text_justify(), wraplength=420,
+                 font=(self.base_font[0], 9)).pack(fill="x", pady=(10, 0))
+        self.retry_paper_read = PillButton(side, "Retry", self._start_paper_read,
+                                           kind="ghost", height=28,
+                                           font=(self.base_font[0], 9))
+        self.preview_button = PillButton(side, "Preview Question Paper",
+                                         self._open_preview, kind="primary",
+                                         height=30, font=(self.base_font[0], 9))
+        self.preview_button.pack(anchor=text_anchor(), pady=(10, 0))
+        self._status_label(card.inner)
+        self._draw_q_list()
+        self._show_chosen()
+        key = self._paper_key()
+        if self.paper_key != key and not self.loading:
+            self._start_paper_read()
+
+    def _scroll_area(self, parent, height, width=200):
+        """A small box that scrolls when it holds more rows than fit."""
+        outer = tk.Frame(parent, bg="#F7F9FB", highlightthickness=1,
+                         highlightbackground=LINE)
+        canvas = tk.Canvas(outer, bg="#F7F9FB", highlightthickness=0, bd=0,
+                           height=height, width=width)
+        canvas.pack(side=side_start(), fill="both", expand=True)
+        bar = ttk.Scrollbar(outer, orient="vertical", command=canvas.yview)
+        bar.pack(side=side_end(), fill="y")
+        canvas.configure(yscrollcommand=bar.set)
+        inner = tk.Frame(canvas, bg="#F7F9FB")
+        window = canvas.create_window(0, 0, window=inner, anchor="nw")
+        inner.bind("<Configure>",
+                   lambda event: canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas.bind("<Configure>",
+                    lambda event: canvas.itemconfigure(window, width=event.width))
+        canvas.bind_all("<Button-4>", lambda e: canvas.yview_scroll(-1, "units"))
+        canvas.bind_all("<Button-5>", lambda e: canvas.yview_scroll(1, "units"))
+        return outer, inner
+
+    def _token(self, item):
+        question, part = item
+        if part is None:
+            return str(question)
+        if "(" in part:
+            letter, rest = part.split("(", 1)
+            return "%d%s.%s" % (question, letter, rest.rstrip(")"))
+        return "%d%s" % (question, part)
+
+    def _draw_q_list(self):
+        widget = getattr(self, "q_list", None)
+        if widget is None or not widget.winfo_exists():
+            return
+        widget.delete(0, "end")
+        chosen = set(self.chosen)
+        for item in self.paper_items:
+            picked = item in chosen
+            mark = "\u2713  " if picked else "   "
+            token = self._token(item)
+            row = (token + "  " + mark.strip()) if RTL else (mark + token)
+            widget.insert("end", row)
+            widget.itemconfig(widget.size() - 1,
+                              foreground=INK if picked else MUTED,
+                              background="#EAF2FC" if picked else "#FFFFFF")
+        widget.selection_clear(0, "end")
+
+    def _show_chosen(self):
+        box = getattr(self, "chosen_box", None)
+        if box is None or not box.winfo_exists():
+            return
+        for child in box.winfo_children():
+            child.destroy()
+        if not self.chosen:
+            tk.Label(box, text=T("Nothing chosen yet."), bg="#F7F9FB", fg=MUTED,
+                     anchor=text_anchor(), font=(self.base_font[0], 9)).pack(
+                fill="x", padx=10, pady=8)
+        for item in self.chosen:
+            row = tk.Frame(box, bg="#F7F9FB")
+            row.pack(fill="x", padx=6, pady=1)
+            tk.Label(row, text=self._token(item), bg="#F7F9FB", fg=INK,
+                     anchor=text_anchor(),
+                     font=(self.base_font[0], 10)).pack(side=side_start(), fill="x",
+                                                        expand=True, padx=gap(6, 0))
+            PillButton(row, "\u00d7", lambda one=item: self._remove_item(one),
+                       kind="ghost", height=20, pad_x=7, radius=4,
+                       font=(self.base_font[0], 9)).pack(side=side_end())
+        count = getattr(self, "chosen_count", None)
+        if count is not None and count.winfo_exists():
+            if RTL:
+                text = count_ar(len(self.chosen), "سؤال واحد مختار",
+                                "سؤالين مختارين", "أسئلة مختارة", "سؤال مختار")
+            else:
+                text = "%d chosen" % len(self.chosen)
+            count.configure(text=text, fg=INK if self.chosen else MUTED)
+        error = getattr(self, "q_error_label", None)
+        if error is not None and error.winfo_exists():
+            error.configure(text=self.q_error)
+
+    def _remove_item(self, item):
+        rest = [one for one in self.chosen if one != item]
+        self.q_text.set(", ".join(self._token(one) for one in rest))
+
+    def _sync_from_text(self):
+        """The typed text decides what is chosen; the list shows it back."""
+        text = self.q_text.get().strip()
+        self.q_error = ""
+        if not text:
+            self.chosen = []
         else:
-            self.show_years_note("No years came back from the sites. Press Retry, or "
-                                 "type a year and press Add.", (), WARN, retry=True)
-            self.show_status("No years came back from the sites.", (), WARN)
-            self.log("No years came back from the sites for %s. Offline? Type a year "
-                     "and press Add." % subject, "warn")
+            try:
+                parsed = self.engine.parse_selection(text, self.paper_parts,
+                                                     self.paper_subs)
+            except ValueError as exc:
+                self.chosen = []
+                self.q_error = str(exc)
+                parsed = []
+            if parsed:
+                allowed = set(self.paper_items)
+                self.chosen = [item for item in parsed if item in allowed]
+                missing = [item for item in parsed if item not in allowed]
+                if missing:
+                    self.q_error = T("%s is not in this paper.",
+                                     self._token(missing[0]))
+        self._draw_q_list()
+        self._show_chosen()
+        self._update_footer()
 
-    # ------------------------------------------------------------ options
-    def _tab_options(self):
-        page = self.page("options")
+    def _on_q_click(self, event):
+        index = self.q_list.nearest(event.y)
+        if 0 <= index < len(self.paper_items):
+            self._toggle_item(index)
+        return "break"
 
-        questions = self.card(page, "Questions",
-                              "The same three choices the script's question menu offers: "
-                              "whole questions, the first few, or a list you type.")
-        RadioRow(questions, "Every question in each paper", self.q_mode, "all",
-                 self.base_font[0], self._on_mode).pack(anchor=text_anchor())
-        row = tk.Frame(questions, bg=PANEL)
-        row.pack(anchor=text_anchor(), pady=(6, 0))
-        RadioRow(row, "First", self.q_mode, "first", self.base_font[0],
-                 self._on_mode).pack(side=side_start())
-        tk.Spinbox(row, from_=1, to=60, width=4, textvariable=self.q_count,
-                   font=self.base_font, relief="flat", bd=0, highlightthickness=1,
-                   highlightbackground=LINE, bg="#FFFFFF", justify="center",
-                   buttonbackground="#EDF0F4", insertbackground=INK,
-                   command=self.refresh_status).pack(side=side_start(),
-                                                     padx=gap(8, 8), ipady=4)
-        tk.Label(row, text=T("whole questions of each paper"), bg=PANEL, fg=INK,
-                 font=self.base_font).pack(side=side_start())
-        row2 = tk.Frame(questions, bg=PANEL)
-        row2.pack(anchor=text_anchor(), pady=(6, 0))
-        RadioRow(row2, "These", self.q_mode, "list", self.base_font[0],
-                 self._on_mode).pack(side=side_start())
-        self.q_entry = tk.Entry(row2, textvariable=self.q_text, width=26, relief="flat",
-                                bd=0, font=self.mono_font, highlightthickness=1,
-                                highlightbackground=LINE, highlightcolor=ACCENT)
-        self.q_entry.pack(side=side_start(), padx=gap(8, 8), ipady=4)
-        tk.Label(row2, text=T("e.g. 1-5, 7a, 9(b)  -  same as the script accepts"),
-                 bg=PANEL, fg=MUTED, font=(self.base_font[0], 9)).pack(side=side_start())
+    def _on_q_key(self, _event=None):
+        index = self.q_list.index("active")
+        if 0 <= index < len(self.paper_items):
+            self._toggle_item(index)
+        return "break"
 
-        output = self.card(page, "Output", None)
-        row3 = tk.Frame(output, bg=PANEL)
-        row3.pack(fill="x")
-        tk.Label(row3, text=T("Folder"), bg=PANEL, fg=INK, width=7, anchor=text_anchor(),
-                 font=self.base_font).pack(side=side_start())
-        tk.Entry(row3, textvariable=self.outdir, relief="flat", bd=0,
-                 font=self.base_font, highlightthickness=1,
-                 highlightbackground=LINE, highlightcolor=ACCENT).pack(
-            side=side_start(), fill="x", expand=True, ipady=4)
-        self.small_button(row3, "Browse", self.on_browse).pack(side=side_start(),
-                                                               padx=gap(8, 0))
-        CheckRow(output, "Open the folder when the pack is written",
-                 self.open_when_done, self.base_font[0]).pack(anchor=text_anchor(),
-                                                             pady=(8, 0))
+    def _toggle_item(self, index):
+        item = self.paper_items[index]
+        chosen = [one for one in self.chosen if one != item]
+        if item not in self.chosen:
+            chosen.append(item)
+        chosen.sort(key=lambda one: (one[0], one[1] or ""))
+        self.q_text.set(", ".join(self._token(one) for one in chosen))
 
-        extras = self.card(page, "Extras", None)
-        CheckRow(extras, "Write the mark scheme PDF as well", self.include_ms,
-                 self.base_font[0], self.refresh_status).pack(anchor=text_anchor())
-        CheckRow(extras, "Debug: log what the script detects in each paper", self.debug,
-                 self.base_font[0]).pack(anchor=text_anchor(), pady=(6, 0))
+    def _start_paper_read(self):
+        """Read the chosen paper so its questions and parts can be listed."""
+        key = self._paper_key()
+        subject, year, session, paper = key
+        if not (subject and year and session and paper) or self.loading:
+            return
+        self.loading = True
+        self._set_status_key("Reading the paper ...", (), ACCENT)
+        retry = getattr(self, "retry_paper_read", None)
+        if retry is not None and retry.winfo_exists():
+            retry.pack_forget()
+        token = self.token
 
-        folder = self.card(page, "Paper folder",
-                           "Downloaded papers are kept here and never fetched twice.")
-        self.folder_label = tk.Label(folder, text="", bg=PANEL, fg=MUTED,
+        def work():
+            try:
+                info = self.engine.read_paper(subject, paper, session, int(year),
+                                              self.cache, self.avail, debug=False,
+                                              progress=False)
+                if not info.get("available"):
+                    raise RuntimeError("no question numbers could be read")
+                parts_ok = self.engine.parts_with_answers(info, self.cache, self.avail)
+                info["parts_ok"] = parts_ok
+                items = self.engine.available_items(info, parts_ok or {})
+                payload = (info, items)
+            except Exception:
+                self._log(traceback.format_exc(), "err")
+                payload = None
+            self.events.put(("paper", (token, key, payload)))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _paper_event(self, token, key, payload):
+        if key != self._paper_key():
+            return
+        self.loading = False
+        retry = getattr(self, "retry_paper_read", None)
+        shown = retry is not None and retry.winfo_exists()
+        if payload is None:
+            self._set_status_key("Could not read the paper. Check the internet, then "
+                                   "press Retry.", (), WARN)
+            if shown:
+                retry.pack(anchor=text_anchor(), pady=(10, 0))
+            return
+        info, items = payload
+        self.paper_key = key
+        self.paper_info = info
+        self.paper_items = items
+        parts = info.get("parts_ok") or {}
+        subs = info.get("subs_ok") or {}
+        self.paper_parts = {q: [item[0] for item in parts.get(q) or []] for q in parts}
+        self.paper_subs = {q: {letter: [sub[0] for sub in (subs.get(q, {}).get(letter) or [])]
+                               for letter in (subs.get(q) or {})}
+                           for q in (subs or {})}
+        self._draw_q_list()
+        self._sync_from_text()
+        self._set_status_key("%d questions available.", (len(items),), OK)
+        if shown:
+            retry.pack_forget()
+
+    def _open_preview(self):
+        """Open the question paper itself, beside the window, so he can pick while reading."""
+        key = self._paper_key()
+        if not all(key):
+            self._set_status_key("Pick a paper first.", (), WARN)
+            return
+        subject, year, session, paper = key
+        if self.paper_info is not None and self.paper_key == key:
+            path = self.paper_info.get("path")
+            if path and Path(path).exists():
+                self._show_preview(path)
+                return
+        self._set_status_key("Downloading the paper for the preview ...", (), ACCENT)
+        token = self.token
+
+        def work():
+            try:
+                got = self.engine.fetch_file("qp", subject, paper, session, int(year),
+                                             self.cache, self.avail, progress=False)
+                path = got.get("path")
+            except Exception:
+                self._log(traceback.format_exc(), "err")
+                path = None
+            self.events.put(("preview", (token, path)))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _preview_event(self, token, path):
+        if path is None:
+            self._set_status_key("The paper could not be opened.", (), ERR)
+            return
+        self._set_status_key("Preview open.", (), OK)
+        self._show_preview(path)
+
+    def _show_preview(self, path):
+        old = getattr(self, "preview_window", None)
+        if old is not None:
+            try:
+                old.destroy()
+            except Exception:
+                pass
+        title = "%s  %s %s  %s" % (self.subject.get(), self.year.get(),
+                                   self.paper.get(), self.session.get())
+        try:
+            self.preview_window = PreviewWindow(self, path, title,
+                                                self.base_font[0])
+        except Exception:
+            self.preview_window = None
+            self._failed_event(traceback.format_exc())
+
+    # ------------------------------------------------------------ 5 answers
+    def _step_answers(self):
+        card = self._card("Answers", "The mark scheme, and where the two PDFs go.")
+        CheckRow(card.inner, "Mark scheme (answers)", self.include_ms,
+                 self.base_font[0]).pack(anchor=text_anchor())
+        folder = tk.Frame(card.inner, bg=PANEL)
+        folder.pack(fill="x", pady=(16, 0))
+        tk.Label(folder, text=T("Where the two PDFs go:"), bg=PANEL, fg=INK,
+                 anchor=text_anchor(), font=(self.base_font[0], 10)).pack(
+            side=side_start())
+        self.outdir_label = tk.Label(folder, text=self.outdir.get(), bg=PANEL, fg=MUTED,
                                      anchor=text_anchor(), justify=text_justify(),
-                                     font=(self.base_font[0], 9))
-        self.folder_label.pack(fill="x")
-        self.small_button(folder, "Clear downloaded papers",
-                          self.on_clear_cache).pack(anchor=text_anchor(), pady=(8, 0))
+                                     font=self.mono_font)
+        self.outdir_label.pack(side=side_start(), fill="x", expand=True,
+                               padx=gap(10, 0))
+        PillButton(folder, "Browse ...", self._browse, kind="ghost", height=28,
+                   font=(self.base_font[0], 9)).pack(side=side_end())
+        self._status_label(card.inner)
+        self._set_status(self._summary(), MUTED)
 
-    def _on_mode(self):
-        state = "normal" if self.q_mode.get() == "list" else "disabled"
-        self.q_entry.configure(state=state)
-        self.refresh_status()
+    def _summary(self):
+        key = self._paper_key()
+        if not all(key):
+            return ""
+        subject, year, session, paper = key
+        questions = ", ".join(self._token(item) for item in self.chosen)
+        if RTL:
+            return vis("%s · %s · %s · %s — الأسئلة: %s"
+                       % (subject, year, tr(self.engine.SESSIONS[session][2]),
+                          ("ورقة " + paper), questions))
+        return "%s · %s · %s · paper %s — questions: %s" % (
+            subject, year, self.engine.SESSIONS[session][2], paper, questions)
 
-    def on_browse(self):
+    def _browse(self):
         chosen = filedialog.askdirectory(parent=self, initialdir=self.outdir.get(),
                                          title=T("Where should the PDFs go?"))
         if chosen:
             self.outdir.set(chosen)
-            self.refresh_status()
+            label = getattr(self, "outdir_label", None)
+            if label is not None and label.winfo_exists():
+                label.configure(text=chosen)
 
-    def on_clear_cache(self):
-        count, size = self.engine.cache_usage(self.cache)
-        if not count:
-            messagebox.showinfo(APP_TITLE, T("The paper folder is already empty."),
-                                parent=self)
-            return
-        if not messagebox.askyesno(
-                APP_TITLE,
-                T("Delete %d downloaded papers (%s)?\n\nThey will be downloaded "
-                   "again the next time they are needed.",
-                  count, self.engine.human_size(size)), parent=self):
-            return
-        removed, freed = self.engine.clear_cache(self.cache)
-        self.log("Cleared the paper folder: %d file%s, %s freed."
-                 % (removed, "" if removed == 1 else "s", self.engine.human_size(freed)), "warn")
-        self._refresh_subject()
-        self.refresh_status()
-
-    # ------------------------------------------------------------ run
-    def _tab_run(self):
-        page = self.page("run")
-        card = self.card(page, "Generate",
-                         "One button. It reads every chosen paper, cuts the questions out, "
-                         "and writes the questions PDF and the mark scheme PDF.")
-        row = tk.Frame(card, bg=PANEL)
+    # ------------------------------------------------------------ 6 generate
+    def _step_generate(self):
+        card = self._card("Generate", "One button writes the two PDFs.")
+        self._status_label(card.inner, pady=(0, 10))
+        row = tk.Frame(card.inner, bg=PANEL)
         row.pack(fill="x")
-        self.gen_button = PillButton(row, "Generate pack", self.on_generate, kind="go",
-                                     height=44, pad_x=28, radius=9,
-                                     font=(self.base_font[0], 12, "bold"), min_width=200)
-        self.gen_button.pack(side=side_start())
-        self.run_status = tk.Label(row, text="", bg=PANEL, fg=MUTED,
-                                   anchor=text_anchor(), justify=text_justify(),
-                                   wraplength=470, font=(self.base_font[0], 9))
-        self.run_status.pack(side=side_start(), padx=gap(18, 0), fill="x", expand=True)
-        self.show_status("Ready.", (), MUTED)
+        self.generate_button = PillButton(row, "Generate exam", self._generate,
+                                          kind="go", height=46, pad_x=30, radius=9,
+                                          font=(self.base_font[0], 13, "bold"),
+                                          min_width=210)
+        self.generate_button.pack(side=side_start())
+        self.generate_button.set_state(not self.busy)
+        self.progress = ProgressBar(card.inner, height=8)
+        self.progress.pack(fill="x", pady=(14, 6))
+        self.log_text = tk.Text(card.inner, height=7, relief="flat", bd=0,
+                                font=self.mono_font, bg="#F7F9FB", fg=INK,
+                                highlightthickness=1, highlightbackground=LINE,
+                                wrap="none")
+        self.log_text.tag_configure("ok", foreground=GO)
+        self.log_text.tag_configure("warn", foreground=WARN)
+        self.log_text.tag_configure("err", foreground=ERR)
+        self.log_text.pack(fill="both", expand=True)
+        self.log_text.configure(state="disabled")
+        for line, tag in self.log_lines:
+            self._write_log(line, tag)
+        self.result_label = tk.Label(card.inner, text="", bg=PANEL, fg=OK,
+                                     anchor=text_anchor(), justify=text_justify(),
+                                     wraplength=860,
+                                     font=(self.base_font[0], 11, "bold"))
+        self.result_label.pack(fill="x", pady=(10, 0))
+        self.files_label = tk.Label(card.inner, text="", bg=PANEL, fg=INK,
+                                    anchor="w", justify="left", font=self.mono_font)
+        self.files_label.pack(fill="x")
+        self.ok_button = PillButton(card.inner, "OK", self._acknowledge, kind="primary",
+                                    height=32, pad_x=26,
+                                    font=(self.base_font[0], 10, "bold"))
+        self._show_result()
 
-        self.progress = ProgressBar(card, height=8)
-        self.progress.pack(fill="x", pady=(16, 2))
-
-        log_card = self.card(page, "Log", None)
-        holder = tk.Frame(log_card, bg=PANEL)
-        holder.pack(fill="both", expand=True)
-        self.log_text = tk.Text(holder, height=13, relief="flat", bd=0, wrap="word",
-                                font=self.mono_font, bg="#111820", fg="#D7DCE2",
-                                insertbackground="#D7DCE2", highlightthickness=0)
-        self.log_text.pack(side=side_start(), fill="both", expand=True)
-        bar = ttk.Scrollbar(holder, orient="vertical", command=self.log_text.yview)
-        bar.pack(side=side_start(), fill="y")
-        self.log_text.configure(yscrollcommand=bar.set, state="disabled")
-        self.log_text.tag_configure("ok", foreground="#6BD46B")
-        self.log_text.tag_configure("warn", foreground="#E8C36A")
-        self.log_text.tag_configure("err", foreground="#FF8A80")
-        # the engine speaks English, but a traceback can quote an Arabic line of
-        # this file: those lines get the proportional font that has the glyphs.
-        self.log_text.tag_configure("ar", font=self.base_font)
-
-        buttons = tk.Frame(log_card, bg=PANEL)
-        buttons.pack(fill="x", pady=(8, 0))
-        self.open_button = self.small_button(buttons, "Open output folder",
-                                             self.on_open_output)
-        self.open_button.pack(side=side_start())
-        self.small_button(buttons, "Copy log", self.on_copy_log).pack(side=side_start(),
-                                                                       padx=gap(8, 0))
-        self.small_button(buttons, "Clear log", self.on_clear_log).pack(side=side_start(),
-                                                                        padx=gap(8, 0))
-
-    # ------------------------------------------------------------ selection
-    def selected_years(self):
-        return sorted(int(year) for year in self.year_ticked)
-
-    def checked_sessions(self):
-        return [code for code in ("F/M", "M/J", "O/N") if self.sessions[code].get()]
-
-    def checked_papers(self):
-        return [code for code in self.engine.CANDIDATE_PAPERS if self.papers[code].get()]
-
-    def combos(self):
-        years = self.selected_years()
-        sessions = self.checked_sessions()
-        papers = self.checked_papers()
-        order = {"F/M": 0, "M/J": 1, "O/N": 2}
-        out = [(year, session, paper)
-               for year in sorted(years, reverse=True)
-               for session in sorted(sessions, key=lambda s: order[s])
-               for paper in papers]
-        return out
-
-    def refresh_status(self):
-        code = self.subject.get()
-        entry = self.engine.SUBJECTS.get(code, "")
-        name = entry if isinstance(entry, str) else entry[0]
-        years = self.selected_years()
-        sessions = self.checked_sessions()
-        papers = self.checked_papers()
-        combos = self.combos()
-        count = self.q_count.get()
-        if self.q_mode.get() == "all":
-            questions = "كل الأسئلة" if RTL else "every question"
-        elif self.q_mode.get() == "first":
-            if RTL:
-                questions = "أول " + count_ar(count, "سؤال", "سؤالين", "أسئلة", "سؤال")
-            else:
-                questions = "first %d question%s" % (count, "" if count == 1 else "s")
-        elif RTL:
-            questions = "الأسئلة " + (self.q_text.get().strip() or "-")
-        else:
-            questions = "questions %s" % (self.q_text.get().strip() or "-")
-        ms_state = "مفعّل" if self.include_ms.get() else "مقفول"
-        ms_word = "مفتاح الإجابات: " + ms_state if RTL else \
-            ("on" if self.include_ms.get() else "off")
-        if RTL:
-            parts = [code + " " + name,
-                     count_ar(len(years), "سنة واحدة", "سنتان", "سنوات", "سنة"),
-                     count_ar(len(sessions), "جلسة واحدة", "جلستان", "جلسات", "جلسة"),
-                     count_ar(len(papers), "ورقة واحدة", "ورقتان", "أوراق", "ورقة"),
-                     count_ar(len(combos), "حزمة واحدة", "حزمتان", "حزم", "حزمة"),
-                     questions,
-                     ms_word]
-            self.status_left.configure(text=vis("، ".join(parts)))
-        else:
-            self.status_left.configure(
-                text="%s %s  ·  %d year%s  ·  %d session%s  ·  %d paper%s  ·  %d pack%s"
-                     "  ·  %s  ·  MS %s"
-                     % (code, name,
-                        len(years), "" if len(years) == 1 else "s",
-                        len(sessions), "" if len(sessions) == 1 else "s",
-                        len(papers), "" if len(papers) == 1 else "s",
-                        len(combos), "" if len(combos) == 1 else "s",
-                        questions, ms_word))
-        self.refresh_gen_panel()
-        count, size = self.engine.cache_usage(self.cache)
-        if RTL:
-            self.status_right.configure(text=vis("ملفات الأوراق: %d · %s"
-                                                 % (count, self.engine.human_size(size))))
-        else:
-            self.status_right.configure(text="%d file%s · %s in the paper folder"
-                                        % (count, "" if count == 1 else "s",
-                                           self.engine.human_size(size)))
-        if hasattr(self, "folder_label"):
-            if RTL:
-                self.folder_label.configure(text=vis("%s\nعدد الملفات %d، الحجم %s"
-                                                     % (self.cache, count,
-                                                        self.engine.human_size(size))))
-            else:
-                self.folder_label.configure(text="%s   (%d file%s, %s)"
-                                            % (self.cache, count,
-                                               "" if count == 1 else "s",
-                                               self.engine.human_size(size)))
-        if hasattr(self, "preview"):
-            lines = [vis("%s/%s   %s %d" % (code, paper,
-                                            tr(self.engine.SESSIONS[session][2]), year))
-                     for year, session, paper in combos]
-            self.preview.configure(state="normal")
-            self.preview.delete("1.0", "end")
-            if lines:
-                empty = ""
-            elif not self.selected_years():
-                empty = T("No year ticked yet: click a year in the list above (or type "
-                          "one and press Add).")
-            elif not self.checked_sessions():
-                empty = T("No session ticked yet: tick May/June, October/November or "
-                          "February/March.")
-            elif not self.checked_papers():
-                empty = T("No paper code ticked yet: tick at least one component.")
-            else:
-                empty = T("Nothing chosen yet: tick a year, a session and at least one "
-                          "paper code.")
-            self.preview.insert("1.0", "\n".join(lines) if lines else empty)
-            if RTL:
-                self.preview.tag_add("rtl", "1.0", "end")
-            self.preview.configure(state="disabled")
-
-    # ------------------------------------------------------------ jobs
-    def run_job(self, work, key, args=()):
+    def _generate(self):
         if self.busy:
             return
-        self.busy = True
-        self.set_busy(True)
-        self.progress.start()
-        self.show_status(key, args, MUTED)
-        original = sys.stdout
-        sys.stdout = QueueWriter(lambda text: self.events.put(("log", text)))
-
-        def runner():
-            try:
-                work()
-            except SystemExit as exc:
-                self.events.put(("error", str(exc) or "the script stopped"))
-            except Exception:
-                self.events.put(("error", traceback.format_exc()))
-            finally:
-                sys.stdout = original
-                self.events.put(("done", None))
-
-        threading.Thread(target=runner, daemon=True).start()
-
-    def refresh_gen_panel(self):
-        """The Year/Session choice and the Generate button, kept true to the ticks."""
-        if getattr(self, "gen_year", None) is None:
+        key = self._paper_key()
+        if not all(key):
+            self._set_status_key("Pick a paper first.", (), WARN)
             return
-        years = sorted(self.years_all, key=lambda year: int(year), reverse=True)
-        self.gen_year.configure(values=years)
-        ticked = [year for year in years if year in self.year_ticked]
-        self.gen_year.set(ticked[0] if len(ticked) == 1 else "")
-        self._gen_session_labels = {}
-        labels = []
-        for code in ("F/M", "M/J", "O/N"):
-            shown = vis(tr(self.engine.SESSIONS[code][2]))
-            self._gen_session_labels[shown] = code
-            labels.append(shown)
-        self.gen_session.configure(values=labels)
-        checked = self.checked_sessions()
-        self.gen_session.set(self._gen_session_labels and
-                             next((label for label, code in
-                                   self._gen_session_labels.items()
-                                   if checked and code == checked[0]), ""))
-        # what is still missing, and whether the button may be pressed
-        sessions = checked
-        papers = self.checked_papers()
-        combos = self.combos()
-        if not ticked:
-            note = T("Pick a year first.")
-        elif not sessions:
-            note = T("Pick a session: May/June, October/November or February/March.")
-        elif not papers:
-            note = T("Tick at least one paper code below.")
-        elif RTL:
-            note = vis("جاهز: %s. دوس Generate."
-                       % count_ar(len(combos), "حزمة واحدة", "حزمتين", "حزم", "حزمة"))
-        else:
-            note = "%d pack%s ready. Press Generate." % (
-                len(combos), "" if len(combos) == 1 else "s")
-        self.papers_note.configure(text=note,
-                                   fg=OK if (ticked and sessions and papers) else MUTED)
-        self.papers_gen_button.set_state(bool(combos) and not self.busy)
-        self._draw_papers_done()
-
-    def _on_gen_year(self, _event=None):
-        year = self.gen_year.get().strip()
-        if year:
-            self.year_ticked = {year}
-            self.draw_years()
-            self.refresh_status()
-
-    def _on_gen_session(self, _event=None):
-        code = self._gen_session_labels.get(self.gen_session.get())
-        if code:
-            for one, var in self.sessions.items():
-                var.set(one == code)
-            self.refresh_status()
-
-    def on_papers_generate(self):
-        self.on_generate(stay=True)
-
-    def _papers_done(self, questions_pdf, ms_pdf, questions):
-        self._papers_done_state = (str(questions_pdf), str(ms_pdf or ""), questions)
-        self._draw_papers_done()
-
-    def _draw_papers_done(self):
-        label = getattr(self, "papers_result", None)
-        if label is None:
+        if not self.chosen:
+            self._set_status_key("Choose at least one question.", (), WARN)
             return
-        state = self._papers_done_state
-        if not state:
-            label.configure(text="")
-            self.papers_files.configure(text="")
-            return
-        questions_pdf, ms_pdf, questions = state
-        if questions is None:
-            label.configure(text=T("Nothing was written - see the log on the Run tab."),
-                            fg=ERR)
-            self.papers_files.configure(text="")
-            return
-        if RTL:
-            count = count_ar(questions, "سؤال واحد", "سؤالين", "أسئلة", "سؤال")
-        else:
-            count = "%d question%s" % (questions, "" if questions == 1 else "s")
-        label.configure(text=T("Done: %s.", count), fg=OK)
-        names = Path(questions_pdf).name
-        if ms_pdf:
-            names += "   +   " + Path(ms_pdf).name
-        self.papers_files.configure(text="%s\n%s" % (Path(questions_pdf).parent, names))
-
-    def on_scan_years(self):
-        """Scan is the retry: ask the sites again for the subject on screen."""
-        if self.scanning:
-            return
-        subject = self.subject.get()
-        self.scan_token += 1
-        self.log("Asking the sites which years %s has ..." % subject)
-        self.start_year_scan(self.scan_token, subject)
-
-    def on_check_papers(self):
-        years = self.selected_years()
-        sessions = self.checked_sessions()
-        if not years:
-            messagebox.showwarning(APP_TITLE, T("Tick a year first (or Add one)."),
-                                   parent=self)
-            return
-        if not sessions:
-            messagebox.showwarning(APP_TITLE, T("Tick a session first."), parent=self)
-            return
-        subject, year, session = self.subject.get(), years[0], sessions[0]
-
-        def work():
-            self.log("Asking the sites which papers %s has for %s %d ..."
-                     % (subject, self.engine.SESSIONS[session][2], year))
-            codes = self.avail.papers(subject, year, session)
-            self.events.put(("papers", (year, session, codes)))
-
-        self.run_job(work, "Checking papers for %s %s %d ...",
-                     (subject, T(self.engine.SESSIONS[session][2]), year))
-
-    def on_generate(self, stay=False):
-        if self.busy:
-            return
-        combos = self.combos()
-        if not combos:
-            messagebox.showwarning(
-                APP_TITLE,
-                T("Nothing to generate.\n\nTick at least one year on the Papers tab, one "
-                   "session, and one paper code."), parent=self)
-            self.show_tab("papers")
-            return
-        if len(combos) > 40:
-            if not messagebox.askyesno(
-                    APP_TITLE,
-                    T("%d papers will be downloaded and cut. That takes a while "
-                       "the first time.\n\nCarry on?", len(combos)), parent=self):
-                return
+        subject, year, session, paper = key
         outdir = Path(self.outdir.get()).expanduser()
         try:
             outdir.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
-            messagebox.showerror(APP_TITLE,
-                                 T("Cannot use that output folder:\n%s", exc), parent=self)
+            messagebox.showerror(APP_TITLE, T("Cannot use that output folder:\n%s", exc),
+                                 parent=self)
             return
-        if not stay:
-            self.show_tab("run")
-        self.show_status("Starting ...", (), MUTED)
-        self.run_job(lambda: self.generate(combos, outdir),
-                     "Generating %d packs ...", (len(combos),))
+        self.busy = True
+        self.result = None
+        self._show_result()
+        self.generate_button.set_state(False)
+        self.progress.start()
+        self._set_status_key("Building ...", (), MUTED)
+        include_ms = bool(self.include_ms.get())
+        chosen = list(self.chosen)
 
-    def generate(self, combos, outdir):
-        eng = self.engine
-        subject = self.subject.get()
-        total = len(combos)
-        read = {}
-        picks = []
-        failed = []
-        self.log("Generating %d paper%s for %s."
-                 % (total, "" if total == 1 else "s", subject), "ok")
-        for index, (year, session, paper) in enumerate(combos, 1):
-            code = "%s/%s/%s/%d" % (subject, paper, session, year)
-            self.events.put(("status", ("Reading %s  (%d of %d)", (code, index, total))))
-            self.events.put(("progress", (index - 1, total)))
+        def work():
+            original = sys.stdout
+            sys.stdout = QueueWriter(lambda text: self.events.put(("log", text)))
             try:
-                info = eng.read_paper(subject, paper, session, year, self.cache,
-                                      self.avail, debug=self.debug.get(), progress=False)
-            except eng.PaperUnavailable as exc:
-                self.log("  ! %s: no site could supply it - skipped." % code, "err")
-                for line in str(exc.report()).splitlines():
-                    self.log("      " + line, "err")
-                failed.append(code)
-                continue
+                info = self.paper_info
+                if info is None or self.paper_key != key:
+                    info = self.engine.read_paper(subject, paper, session, int(year),
+                                                  self.cache, self.avail, debug=False,
+                                                  progress=False)
+                if not info.get("parts_ok"):
+                    info["parts_ok"] = self.engine.parts_with_answers(
+                        info, self.cache, self.avail)
+                allowed = set(self.engine.available_items(info, info["parts_ok"] or {}))
+                picked = [item for item in chosen if item in allowed]
+                if not picked:
+                    raise RuntimeError("nothing that was chosen is in this paper")
+                pick = dict(subject=subject, paper=paper, year=int(year),
+                            session=session, questions=picked)
+                read = {(subject, int(year), session, paper): info}
+                specs = self.engine.merge_picks([pick])
+                try:
+                    self.avail.remember_title(subject, paper, info.get("title"))
+                    self.avail.remember_last(subject, int(year), session, paper)
+                except Exception:
+                    pass
+                self.events.put(("progress", 0.35))
+                q_pdf, ms_pdf = self.engine.build(
+                    specs, outdir, False, self.engine.prepared_papers(read),
+                    self.avail, self.cache)
+                if ms_pdf and not include_ms:
+                    Path(ms_pdf).unlink()
+                    self.events.put(("log", "Mark scheme written and then removed "
+                                            "(the option is off).\n", "warn"))
+                    ms_pdf = None
+                self.events.put(("built", (q_pdf, ms_pdf, picked)))
             except SystemExit as exc:
-                self.log("  ! %s: %s" % (code, exc), "err")
-                failed.append(code)
-                continue
-            if not info["available"]:
-                self.log("  ! %s: no question numbers could be read - skipped." % code, "err")
-                failed.append(code)
-                continue
-            info["parts_ok"] = eng.parts_with_answers(info, self.cache, self.avail)
-            items = eng.available_items(info, info.get("parts_ok") or {})
-            chosen = self.choose_questions(code, info, items)
-            if not chosen:
-                self.log("  ! %s: nothing chosen from it - skipped." % code, "err")
-                failed.append(code)
-                continue
-            picks.append(dict(subject=subject, paper=paper, year=year, session=session,
-                              questions=list(chosen)))
-            read[(subject, year, session, paper)] = info
-            self.avail.remember_title(subject, paper, info["title"])
-            self.avail.remember_last(subject, year, session, paper)
-            self.log("  %s  %s  ->  %s" % (code, eng.console_safe(info["title"] or ""),
-                                           eng.format_selection(chosen)), "ok")
-        if not picks:
-            self.log("Nothing could be read, so nothing was written.", "err")
-            self.events.put(("result", (None, None, failed, None)))
-            return
-        specs = eng.merge_picks(picks)
-        self.events.put(("progress", (total, total)))
-        self.events.put(("status", ("Building the PDFs ...", ())))
-        self.log("Building the PDFs ...")
-        questions_pdf, ms_pdf = eng.build(specs, outdir, self.debug.get(),
-                                          eng.prepared_papers(read), self.avail, self.cache)
-        if ms_pdf and not self.include_ms.get():
-            try:
-                Path(ms_pdf).unlink()
-                self.log("Mark scheme written and then removed (the option is off): %s"
-                         % ms_pdf, "warn")
-                ms_pdf = None
-            except OSError as exc:
-                self.log("Could not remove the mark scheme file: %s" % exc, "warn")
-        questions = sum(len(pick["questions"]) for pick in picks)
-        self.events.put(("result", (questions_pdf, ms_pdf, failed, questions)))
+                self.events.put(("failed", str(exc) or "the script stopped"))
+            except Exception:
+                self.events.put(("failed", traceback.format_exc()))
+            finally:
+                sys.stdout = original
 
-    def choose_questions(self, code, info, items):
-        """What to cut from one paper, by the rule chosen on the Options tab."""
-        whole = [(q, None) for q in info["available"]
-                 if q not in set(info.get("no_whole") or [])]
-        mode = self.q_mode.get()
-        if mode == "all":
-            return whole
-        if mode == "first":
-            count = max(1, int(self.q_count.get()))
-            return whole[:count]
-        text = self.q_text.get().strip()
+        threading.Thread(target=work, daemon=True).start()
+
+    def _count_text(self, questions, items):
+        if RTL:
+            text = count_ar(questions, "سؤال واحد", "سؤالين", "أسئلة", "سؤال")
+            if items != questions:
+                text += " (%d عنصر)" % items
+            return text
+        text = "%d question%s" % (questions, "" if questions == 1 else "s")
+        if items != questions:
+            text += " (%d items)" % items
+        return text
+
+    def _built_event(self, questions_pdf, ms_pdf, picked):
+        self.busy = False
+        self.generate_button.set_state(True)
+        self.progress.set(1.0)
+        self.progress.stop()
+        questions = len({item[0] for item in picked})
+        self.result = (str(questions_pdf), str(ms_pdf or ""), questions, len(picked))
+        self._show_result()
+        self._set_status_key("Done. %s.", (self._count_text(questions, len(picked)),), OK)
+        files = Path(questions_pdf).parent
+        lines = [str(files), Path(questions_pdf).name]
+        if ms_pdf:
+            lines.append(Path(ms_pdf).name)
+        message = T("Done. %s.", self._count_text(questions, len(picked)))
+        message += "\n\n" + T("The two files:") + "\n" + "\n".join(lines)
         try:
-            asked = self.engine.parse_selection(text)
-        except ValueError as exc:
-            self.log("  ! %s: %s" % (code, exc), "err")
-            return []
-        allowed = set(items)
-        chosen = [item for item in asked if item in allowed]
-        skipped = [item for item in asked if item not in allowed]
-        if skipped:
-            self.log("  %s: not in this paper, left out: %s"
-                     % (code, ", ".join("%d%s" % (q, part or "") for q, part in skipped)),
-                     "warn")
-        return chosen
+            messagebox.showinfo(APP_TITLE, message, parent=self)
+        except Exception:
+            pass
 
-    # ------------------------------------------------------------ events
+    def _failed_event(self, detail):
+        self.busy = False
+        self.generate_button.set_state(True)
+        self.progress.stop()
+        self.result = None
+        self._show_result()
+        detail = str(detail or "").strip()
+        lines = [line.strip() for line in detail.splitlines() if line.strip()]
+        last = lines[-1] if lines else ""
+        self._append_log(detail + "\n", "err")
+        self._set_status_key("Stopped with an error - the details are below.", (), ERR)
+        message = T("The run stopped:") + "\n" + last[:400]
+        try:
+            messagebox.showerror(APP_TITLE, message, parent=self)
+        except Exception:
+            pass
+
+    def _show_result(self):
+        label = getattr(self, "result_label", None)
+        button = getattr(self, "ok_button", None)
+        files_label = getattr(self, "files_label", None)
+        if label is None or not label.winfo_exists():
+            return
+        if not self.result:
+            label.configure(text="")
+            files_label.configure(text="")
+            button.pack_forget()
+            return
+        questions_pdf, ms_pdf, questions, items = self.result
+        label.configure(text=T("Done. %s.", self._count_text(questions, items)))
+        names = [Path(questions_pdf).name] + ([Path(ms_pdf).name] if ms_pdf else [])
+        files_label.configure(text=str(Path(questions_pdf).parent) + "\n"
+                              + "\n".join(names))
+        button.pack(anchor=text_anchor(), pady=(10, 0))
+
+    def _acknowledge(self):
+        self._set_status_key("Done. %s.", (self._count_text(
+            self.result[2], self.result[3]) if self.result else "",), OK)
+
+    # ------------------------------------------------------------ log + events
+    def _write_log(self, text, tag=None):
+        widget = getattr(self, "log_text", None)
+        if widget is None or not widget.winfo_exists():
+            return
+        text = str(text)
+        if _has_arabic(text):
+            text = vis(text)
+        widget.configure(state="normal")
+        widget.insert("end", text, tag or ())
+        widget.see("end")
+        widget.configure(state="disabled")
+
+    def _append_log(self, text, tag=None):
+        text = str(text)
+        self.log_lines.append((text, tag))
+        if len(self.log_lines) > 400:
+            self.log_lines = self.log_lines[-400:]
+        self._write_log(text, tag)
+
     def _drain(self):
         try:
             while True:
                 event = self.events.get_nowait()
                 kind = event[0]
                 if kind == "log":
-                    self.append_log(event[1], event[2] if len(event) > 2 else None)
-                elif kind == "status":
-                    key, args = event[1]
-                    self.show_status(key, args, MUTED)
-                elif kind == "progress":
-                    done, total = event[1]
-                    fraction = (float(done) / total) if total else 0.0
-                    self.progress.set(fraction)
-                    bar = getattr(self, "papers_progress", None)
-                    if bar is not None:
-                        bar.set(fraction)
+                    self._append_log(event[1], event[2] if len(event) > 2 else None)
                 elif kind == "years":
                     self._years_event(*event[1])
                 elif kind == "papers":
-                    year, session, codes = event[1]
-                    for code, var in self.papers.items():
-                        var.set(code in codes)
-                    self.refresh_status()
-                    self.show_status("%d paper codes for %s %d.",
-                                     (len(codes), T(self.engine.SESSIONS[session][2]), year),
-                                     OK if codes else WARN)
-                    if not codes:
-                        self.log("No papers came back for that year and session.", "warn")
-                elif kind == "error":
-                    self.report_error(event[1])
-                elif kind == "result":
-                    self.finish(*event[1])
-                elif kind == "done":
-                    self.busy = False
-                    self.set_busy(False)
-                    self.progress.stop()
+                    self._papers_event(*event[1])
+                elif kind == "paper":
+                    self._paper_event(*event[1])
+                elif kind == "built":
+                    self._built_event(*event[1])
+                elif kind == "preview":
+                    self._preview_event(*event[1])
+                elif kind == "failed":
+                    self._failed_event(event[1])
+                elif kind == "progress":
+                    bar = getattr(self, "progress", None)
+                    if bar is not None and bar.winfo_exists():
+                        bar.set(event[1])
         except queue.Empty:
             pass
         self.after(120, self._drain)
 
-    def append_log(self, text, tag=None):
-        """Write a log line. Arabic in it is shaped and ordered first, and drawn
-        with a font that has the glyphs, so nothing shows up as garbage."""
-        text = str(text)
-        has_arabic = _has_arabic(text)
-        if has_arabic:
-            text = vis(text)
-            tags = tuple(one for one in (tag, "ar") if one)
-        else:
-            tags = tag or ()
-        self.log_text.configure(state="normal")
-        self.log_text.insert("end", text, tags)
-        self.log_text.see("end")
-        self.log_text.configure(state="disabled")
 
-    def report_error(self, detail, headline=None):
-        """Show a failure inside the window, in the language on screen.
-
-        The short sentence goes in a dialog; the whole traceback goes in the log
-        below it, shaped, so nothing depends on a console code page.
-        """
-        detail = str(detail or "").strip()
-        # the last non-empty line of a traceback is the real error; that is the
-        # sentence the dialog shows, the rest stays in the log.
-        lines = [line.strip() for line in detail.splitlines() if line.strip()]
-        first = lines[-1] if lines else ""
-        if len(first) > 400:
-            first = first[:400] + " ..."
-        self.append_log(detail + "\n", "err")
-        self.show_status("Stopped with an error - see the log.", (), ERR)
-        try:
-            self.log_text.see("end")
-        except Exception:
-            pass
-        template = tr("The run stopped:\n%s\n\nThe full details are in the log "
-                      "under it.")
-        message = vis(template.replace("%s", first))
-        if headline:
-            message = vis(tr(headline)) + "\n\n" + message
-        try:
-            messagebox.showerror(APP_TITLE, message, parent=self)
-        except Exception:
-            pass
-
-    def finish(self, questions_pdf, ms_pdf, failed, questions=None):
-        self.refresh_status()
-        if questions_pdf:
-            self.last_output = str(Path(questions_pdf).parent)
-            self.progress.set(1.0)
-            self.show_status("Done: %s", (Path(questions_pdf).name,), OK)
-            self.append_log("\nWritten:\n  %s\n" % questions_pdf, "ok")
-            if ms_pdf:
-                self.append_log("  %s\n" % ms_pdf, "ok")
-            if failed:
-                self.append_log("  %d paper%s skipped: %s\n"
-                                % (len(failed), "" if len(failed) == 1 else "s",
-                                   ", ".join(failed)), "warn")
-            self._papers_done(questions_pdf, ms_pdf, questions)
-            if self.open_when_done.get():
-                self.open_path(self.last_output)
-        elif failed:
-            self.show_status("Nothing written - see the log.", (), ERR)
-            self._papers_done(None, None, None)
-
-    # ------------------------------------------------------------ buttons
-    def on_open_output(self):
-        folder = self.last_output or self.outdir.get()
-        self.open_path(folder)
-
-    def open_path(self, folder):
-        try:
-            if os.name == "nt":
-                os.startfile(folder)                       # noqa: only on Windows
-            elif sys.platform == "darwin":
-                os.system('open "%s"' % folder)
-            else:
-                os.system('xdg-open "%s" >/dev/null 2>&1 &' % folder)
-        except Exception as exc:
-            self.append_log("Could not open %s: %s\n" % (folder, exc), "warn")
-
-    def on_copy_log(self):
-        self.clipboard_clear()
-        self.clipboard_append(self.log_text.get("1.0", "end").strip())
-        self.show_status("Log copied.", (), MUTED)
-
-    def on_clear_log(self):
-        self.log_text.configure(state="normal")
-        self.log_text.delete("1.0", "end")
-        self.log_text.configure(state="disabled")
+AR.update({
+    "%d papers found.": "الأوراق المتاحة: %d",
+    "%d questions available.": "الأسئلة المتاحة في الورقة: %d",
+    "Stopped with an error - the details are below.":
+        "وقف بخطأ — التفاصيل تحت.",
+    "The run stopped:": "التشغيل وقف:",
+    "Cannot use that output folder:\n%s": "مش قادر أستخدم فولدر الحفظ ده:\n%s",
+    "Where should the PDFs go?": "الملفين يتحفظوا فين؟",
+})
 
 
 def main():
@@ -2350,11 +2312,261 @@ def main():
                                  .replace("%s", traceback.format_exc(limit=1).strip())))
         return 2
     app = App(engine, found[0])
-    app.append_log("Engine: %s   (v%s)\n"
-                   % (found[0], getattr(engine, "VERSION", "?")), "ok")
     app.mainloop()
     return 0
 
 
 if __name__ == "__main__":
     sys.exit(main())
+
+class PreviewWindow(tk.Toplevel):
+    """The paper itself: scroll it, zoom it, and read it beside the question list."""
+
+    ZOOMS = (0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0)
+    CACHE_SIZE = 8
+
+    def __init__(self, parent, path, title, family):
+        super().__init__(parent)
+        self.path = str(path)
+        self.family = family
+        self.page = 0
+        self.zoom = 1.0
+        self.cache = {}
+        self.photo = None
+        self.doc = None
+        self.fitz = None
+        try:
+            try:
+                import pymupdf as fitz       # PyMuPDF, the one the engine already uses
+            except ImportError:
+                import fitz
+            self.fitz = fitz
+            self.doc = fitz.open(self.path)
+        except Exception:
+            self.doc = None
+        self.title(title)
+        self._auto_fit = True
+        width, height = 660, 620
+        try:
+            x = max(0, (self.winfo_screenwidth() - width) // 2)
+            y = max(0, (self.winfo_screenheight() - height) // 2 - 20)
+        except Exception:
+            x, y = 120, 80
+        self.geometry("%dx%d+%d+%d" % (width, height, x, y))
+        self.minsize(520, 400)
+        self.configure(bg=BG)
+        try:
+            self.transient(parent)
+        except Exception:
+            pass
+        self._build()
+        self.after(80, self._render)
+        self.bind("<Escape>", lambda event: self.destroy())
+        self.bind("<Prior>", lambda event: self._go(-1))
+        self.bind("<Next>", lambda event: self._go(1))
+
+    # ---------------- shell
+    def _build(self):
+        bar = tk.Frame(self, bg=PANEL, height=46)
+        bar.pack(fill="x")
+        bar.pack_propagate(False)
+        self.prev_button = PillButton(bar, "<", lambda: self._go(-1), kind="ghost",
+                                      height=26, pad_x=10,
+                                      font=(self.family, 10, "bold"), translate=False)
+        self.prev_button.pack(side=side_start(), padx=gap(12, 4), pady=9)
+        self.next_button = PillButton(bar, ">", lambda: self._go(1), kind="ghost",
+                                      height=26, pad_x=10,
+                                      font=(self.family, 10, "bold"), translate=False)
+        self.next_button.pack(side=side_start(), padx=gap(0, 10), pady=9)
+        self.page_label = tk.Label(bar, text="", bg=PANEL, fg=INK,
+                                   font=(self.family, 9))
+        self.page_label.pack(side=side_start())
+        self.close_button = PillButton(bar, "Close", self.destroy, kind="ghost",
+                                       height=26, pad_x=14,
+                                       font=(self.family, 9))
+        self.close_button.pack(side=side_end(), padx=gap(0, 12), pady=9)
+        self.zoom_button = PillButton(bar, "+", lambda: self._zoom(1), kind="ghost",
+                                      height=26, pad_x=11,
+                                      font=(self.family, 11, "bold"), translate=False)
+        self.zoom_button.pack(side=side_end(), padx=gap(0, 4), pady=9)
+        self.zoom_label = tk.Label(bar, text="100%", bg=PANEL, fg=INK, width=5,
+                                   font=(self.family, 9))
+        self.zoom_label.pack(side=side_end())
+        self.zoom_out_button = PillButton(bar, "-", lambda: self._zoom(-1),
+                                          kind="ghost", height=26, pad_x=11,
+                                          font=(self.family, 11, "bold"),
+                                          translate=False)
+        self.zoom_out_button.pack(side=side_end(), padx=gap(0, 0), pady=9)
+        self.fit_button = PillButton(bar, "Fit width", self._fit_width, kind="ghost",
+                                     height=26, pad_x=12, font=(self.family, 9))
+        self.fit_button.pack(side=side_end(), padx=gap(0, 10), pady=9)
+
+        body = tk.Frame(self, bg=BG)
+        body.pack(fill="both", expand=True, padx=10, pady=8)
+        body.rowconfigure(1, weight=1)
+        body.columnconfigure(1, weight=1)
+        self.hr = tk.Canvas(body, height=18, bg="#EDF1F5", highlightthickness=0)
+        self.hr.grid(row=0, column=1, sticky="ew")
+        self.vr = tk.Canvas(body, width=18, bg="#EDF1F5", highlightthickness=0)
+        self.vr.grid(row=1, column=0, sticky="ns")
+        corner = tk.Canvas(body, width=18, height=18, bg="#E3E9EF",
+                           highlightthickness=0)
+        corner.grid(row=0, column=0)
+        self.canvas = tk.Canvas(body, bg="#8D97A3", highlightthickness=0, bd=0,
+                                xscrollincrement=20, yscrollincrement=20)
+        self.canvas.grid(row=1, column=1, sticky="nsew")
+        vbar = ttk.Scrollbar(body, orient="vertical", command=self.canvas.yview)
+        vbar.grid(row=1, column=2, sticky="ns")
+        hbar = ttk.Scrollbar(body, orient="horizontal", command=self.canvas.xview)
+        hbar.grid(row=2, column=1, sticky="ew")
+        self.vbar = vbar
+        self.canvas.configure(yscrollcommand=self._yscroll,
+                              xscrollcommand=self._on_xscroll)
+        self.hbar = hbar
+        self.message = tk.Label(self, text="", bg=BG, fg=ERR,
+                                font=(self.family, 9), anchor="w", justify="left")
+        self.message.pack(fill="x", padx=12, pady=(0, 6))
+
+    def _on_xscroll(self, first, last):
+        self.hbar.set(first, last)
+        self._draw_rulers()
+
+    def _on_yscroll(self, first, last):
+        self._draw_rulers()
+
+    # ---------------- pages and zoom
+    def _count(self):
+        return self.doc.page_count if self.doc is not None else 0
+
+    def _go(self, step):
+        if self.doc is None:
+            return
+        page = max(0, min(self._count() - 1, self.page + step))
+        if page != self.page:
+            self.page = page
+            self._render()
+
+    def _zoom(self, direction):
+        index = self.ZOOMS.index(min(self.ZOOMS, key=lambda z: abs(z - self.zoom)))
+        index = max(0, min(len(self.ZOOMS) - 1, index + direction))
+        if self.ZOOMS[index] != self.zoom:
+            self.zoom = self.ZOOMS[index]
+            self._render()
+
+    def _fit_width(self):
+        if self.doc is None:
+            return
+        try:
+            page = self.doc[self.page]
+            width = page.rect.width or 1
+        except Exception:
+            return
+        room = max(200, self.canvas.winfo_width() - 24)
+        target = room / float(width)
+        self.zoom = max(self.ZOOMS[0], min(self.ZOOMS[-1], round(target, 2)))
+        self._render()
+
+    # ---------------- drawing
+    def _render(self):
+        if self.doc is None:
+            self.message.configure(text="PyMuPDF is missing, so the page cannot be "
+                                        "shown. Install it once with: python -m pip "
+                                        "install pymupdf")
+            return
+        if getattr(self, "_auto_fit", False) and self.canvas.winfo_width() > 80:
+            self._auto_fit = False
+            try:
+                width = self.doc[self.page].rect.width or 1
+                room = max(200, self.canvas.winfo_width() - 24)
+                self.zoom = max(self.ZOOMS[0],
+                                min(self.ZOOMS[-1], round(room / float(width), 2)))
+            except Exception:
+                pass
+        zoom = round(self.zoom, 2)
+        key = (self.page, zoom)
+        self.zoom_label.configure(text="%d%%" % int(round(zoom * 100)))
+        self.page_label.configure(text="%d / %d" % (self.page + 1, self._count()))
+        cached = self.cache.get(key)
+        if cached is not None:
+            self._show(cached)
+            return
+        self.canvas.delete("page")
+        self.canvas.create_text(max(40, self.canvas.winfo_width() / 2.0),
+                                max(40, self.canvas.winfo_height() / 2.0),
+                                text="...", fill="#FFFFFF",
+                                font=(self.family, 16), tags="page")
+        index, path = self.page, self.path
+
+        def work():
+            try:
+                doc = self.fitz.open(path)
+                page = doc[index]
+                pix = page.get_pixmap(matrix=self.fitz.Matrix(zoom, zoom))
+                data = pix.tobytes("png")
+                doc.close()
+            except Exception:
+                data = None
+            self.after(0, lambda: self._show_data(key, data))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _show_data(self, key, data):
+        if data is None:
+            self.message.configure(text="This page could not be drawn.")
+            return
+        try:
+            photo = tk.PhotoImage(data=base64.b64encode(data).decode("ascii"))
+        except Exception:
+            self.message.configure(text="This page could not be drawn.")
+            return
+        self.cache[key] = photo
+        while len(self.cache) > self.CACHE_SIZE:
+            self.cache.pop(next(iter(self.cache)))
+        self.message.configure(text="")
+        self._show(photo)
+
+    def _show(self, photo):
+        self.photo = photo
+        self.canvas.delete("page")
+        self.canvas.create_image(0, 0, image=photo, anchor="nw", tags="page")
+        self.canvas.configure(scrollregion=(0, 0, photo.width(), photo.height()))
+        self.canvas.yview_moveto(0)
+        self.canvas.xview_moveto(0)
+        self._draw_rulers()
+
+    def _yscroll(self, first, last):
+        self.vbar.set(first, last)
+        self._draw_rulers()
+
+    def _draw_rulers(self):
+        """A ruler along the top and the left, in centimetres of the real page."""
+        width = max(1, self.canvas.winfo_width())
+        height = max(1, self.canvas.winfo_height())
+        x0 = self.canvas.canvasx(0)
+        y0 = self.canvas.canvasy(0)
+        per_cm = 72.0 / 2.54 * max(0.1, self.zoom)
+        self.hr.delete("all")
+        self.vr.delete("all")
+        for name, length, origin, horizontal in (("h", width, x0, True),
+                                                 ("v", height, y0, False)):
+            canvas = self.hr if horizontal else self.vr
+            step = per_cm / 2.0                     # half a centimetre
+            position = int(origin // step) * step
+            while position < origin + length:
+                screen = position - origin
+                major = abs((position / per_cm) - round(position / per_cm)) < 0.02
+                if horizontal:
+                    canvas.create_line(screen, 18, screen, 6 if major else 12,
+                                       fill="#7A8794")
+                else:
+                    canvas.create_line(18, screen, 6 if major else 12, screen,
+                                       fill="#7A8794")
+                if major:
+                    label = "%d" % round(position / per_cm)
+                    if horizontal:
+                        canvas.create_text(screen + 2, 2, text=label, anchor="nw",
+                                           fill="#5C6874", font=(self.family, 7))
+                    else:
+                        canvas.create_text(1, screen + 2, text=label, anchor="nw",
+                                           fill="#5C6874", font=(self.family, 7))
+                position += step
