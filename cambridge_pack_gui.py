@@ -33,7 +33,7 @@ import tkinter.font as tkfont
 from tkinter import filedialog, messagebox, ttk
 
 APP_TITLE = "PastPack"
-APP_VERSION = "1.10"
+APP_VERSION = "1.11"
 
 
 def utf8_streams():
@@ -2379,34 +2379,43 @@ class App(tk.Tk):
 
     # ------------------------------------------------------------ 1 subject
     def _step_subject(self):
-        card = self._card("Subject", "Choose the subject the pack is built from.")
-        box = tk.Frame(card.inner, bg=PANEL)
-        box.pack(fill="x")
-        self.subject_list = tk.Listbox(
-            box, height=11, width=44, activestyle="none", exportselection=False,
-            font=self.base_font, bg="#FFFFFF", fg=INK, relief="flat", bd=0,
-            highlightthickness=1, highlightbackground=LINE,
-            selectbackground=ACCENT, selectforeground="#FFFFFF")
-        self.subject_list.pack(side=side_start(), fill="x", expand=True)
-        bar = ttk.Scrollbar(box, orient="vertical", command=self.subject_list.yview)
-        bar.pack(side=side_start(), fill="y")
-        self.subject_list.configure(yscrollcommand=bar.set)
+        card = self._card(None, None, fill_height=True)   # the step header says it
+        self.subject_scroll = TileScroll(card.inner, tile_width=230)
+        self.subject_scroll.pack(fill="both", expand=True)
+        self.subject_tiles = {}
         self.subject_codes = sorted(self.engine.SUBJECTS)
         for code in self.subject_codes:
             entry = self.engine.SUBJECTS[code]
             name = entry if isinstance(entry, str) else entry[0]
-            self.subject_list.insert("end", "  %s   %s" % (code, name))
-        if self.subject.get() in self.subject_codes:
-            index = self.subject_codes.index(self.subject.get())
-            self.subject_list.selection_set(index)
-            self.subject_list.see(index)
-        self.subject_list.bind("<<ListboxSelect>>", self._on_subject)
+            tile = TileButton(self.subject_scroll.inner, code,
+                              lambda c=code: self._pick_subject(c), height=88,
+                              min_width=210, font=(self.base_font[0], 13, "bold"),
+                              sub=name)
+            self.subject_tiles[code] = tile
+            self.subject_scroll.add(tile)
+        self.subject_scroll.layout()
+        card.inner.after(120, self.subject_scroll.layout)
+        card.inner.after(400, self.subject_scroll.layout)
+        self._paint_tiles()
+
+    def _pick_subject(self, code):
+        if code == self.subject.get():
+            return
+        self.subject.set(code)
+        self._reset_below(1)
+        self.max_step = max(self.max_step, 1)
+        self._paint_tiles()
+        self._paint_crumbs()
+        self._update_footer()
 
     def _on_subject(self, _event=None):
-        picked = self.subject_list.curselection()
-        if not picked:
+        picked = getattr(self, "subject_list", None)
+        if picked is None or not picked.winfo_exists():
             return
-        code = self.subject_codes[picked[0]]
+        choice = picked.curselection()
+        if not choice:
+            return
+        code = self.subject_codes[choice[0]]
         if code == self.subject.get():
             return
         self.subject.set(code)
@@ -2430,12 +2439,12 @@ class App(tk.Tk):
         self.session_tiles = {}
         for code in self.session_codes:
             tile = TileButton(sessions_box, T(self.engine.SESSIONS[code][2]),
-                              lambda c=code: self._pick_session(c), height=62,
-                              min_width=210, font=(self.base_font[0], 11))
+                              lambda c=code: self._pick_session(c), height=104,
+                              min_width=240, font=(self.base_font[0], 12))
             self.session_tiles[code] = tile
         tk.Label(grid, text=T("Year"), bg=PANEL, fg=INK, anchor=text_anchor(),
                  font=(self.base_font[0], 10, "bold")).pack(fill="x", pady=(12, 0))
-        self.years_scroll = TileScroll(grid, tile_width=210)
+        self.years_scroll = TileScroll(grid, tile_width=190)
         self.years_scroll.pack(fill="both", expand=True, pady=(4, 0))
         years_box = self.years_scroll.inner
         if not self.years:
@@ -2457,7 +2466,7 @@ class App(tk.Tk):
 
         def lay_out(event=None):
             self.years_scroll.layout()
-            reflow(sessions_box, list(self.session_tiles.values()), 230)
+            reflow(sessions_box, list(self.session_tiles.values()), 260)
 
         grid.bind("<Configure>", lay_out)
         years_box.bind("<Configure>", lambda event: lay_out())
@@ -2484,6 +2493,11 @@ class App(tk.Tk):
             try:
                 tile.set_dead((self.year.get(), code) in self.dead_combos)
                 tile.set_active(code == self.session.get())
+            except Exception:
+                pass
+        for code, tile in (getattr(self, "subject_tiles", None) or {}).items():
+            try:
+                tile.set_active(code == self.subject.get())
             except Exception:
                 pass
         papers = getattr(self, "paper_tiles", None) or {}
