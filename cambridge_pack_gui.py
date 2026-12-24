@@ -33,7 +33,7 @@ import tkinter.font as tkfont
 from tkinter import filedialog, messagebox, ttk
 
 APP_TITLE = "PastPack"
-APP_VERSION = "1.8"
+APP_VERSION = "1.10"
 
 
 def utf8_streams():
@@ -1164,6 +1164,40 @@ AR.update({
 })
 
 AR.update({
+    "A card that was grey was tried and had no exam.":
+        "الكارت الرمادي ده اتجرب ومفيش امتحان فيه.",
+    "Pick a question to see it, then add it": "اختار سؤال تشوفه، وبعدين ضيفه",
+    "Pick a question from the list and its snippet shows here.":
+        "اختار سؤال من القايمة وهتظهر قصاصته هنا.",
+    "Cutting the question out ...": "بنجهز صورة السؤال ...",
+    "Random exam": "امتحان عشوائي",
+    "Random exam: %d questions from %d papers.":
+        "امتحان عشوائي: %s سؤال من %s ورقة.",
+    "Sessions:": "الجلسات:",
+    "Session": "الجلسة",
+    "Year": "السنة",
+    "Subject": "المادة",
+    "Paper": "الورقة",
+    "Paper %s": "ورقة %s",
+    "Chosen questions": "الأسئلة المختارة",
+    "No papers here yet.": "لسه مفيش أوراق هنا.",
+    "The exam shows here once it is built.": "الامتحان هيظهر هنا بعد ما يتعمل.",
+    "The files:": "الملفات:",
+    "Where the two PDFs go:": "الملفين يتحفظوا فين:",
+    "Nothing chosen yet.": "لسه مختارتش حاجة.",
+    "One moment ...": "لحظة واحدة ...",
+    "Done. %s.": "تم. %s.",
+    "Step %d of %d": "الخطوة %d من %d",
+    "Pick the step above first.": "كمّل الخطوة اللي فوق الأول.",
+    "Cancel": "إلغاء",
+    "Delete the cache?": "أمسح الكاش؟",
+    "The cache is empty.": "الكاش فاضي.",
+    "I could not show the paper.": "مش قادر أعرض الورقة.",
+    "Drawing the page ...": "برسم الصفحة ...",
+    "Where should the PDFs go?": "الملفين يتحفظوا فين؟",
+})
+
+AR.update({
     "A card that is grey was tried and had no exam.":
         "الكارت الرمادي ده اتجرب ومفيش امتحان فيه.",
     "No papers here yet.": "لسه مفيش أوراق هنا.",
@@ -1415,6 +1449,65 @@ class TileButton(tk.Canvas):
                              fill=MUTED, font=(self._font[0], 8))
 
 
+class TileScroll(tk.Frame):
+    """A grid of cards that scrolls instead of cutting the last row off."""
+
+    def __init__(self, parent, tile_width=210, pad=8, bg=PANEL):
+        super().__init__(parent, bg=bg)
+        self.tile_width = tile_width
+        self.pad = pad
+        self.tiles = []
+        self.canvas = tk.Canvas(self, bg=bg, highlightthickness=0, bd=0,
+                                takefocus=1)
+        self.bar = ttk.Scrollbar(self, orient="vertical", command=self.canvas.yview)
+        self.canvas.pack(side=side_start(), fill="both", expand=True)
+        self.bar.pack(side=side_end(), fill="y")
+        self.inner = tk.Frame(self.canvas, bg=bg)
+        self.window = self.canvas.create_window(0, 0, window=self.inner, anchor="nw")
+        self.canvas.configure(yscrollcommand=self.bar.set)
+        self.canvas.bind("<Configure>", self._resized)
+        self.bind("<Configure>", self._resized)
+        self.canvas.bind("<MouseWheel>", self._wheel)
+        for name, amount, unit in (("<Button-4>", -1, "units"),
+                                   ("<Button-5>", 1, "units"),
+                                   ("<Up>", -1, "units"), ("<Down>", 1, "units"),
+                                   ("<Prior>", -1, "pages"), ("<Next>", 1, "pages")):
+            self.canvas.bind(name, lambda event, a=amount, u=unit:
+                             self.canvas.yview_scroll(a, u))
+        self.canvas.bind("<Enter>", lambda event: self.canvas.focus_set())
+
+    def add(self, tile):
+        self.tiles.append(tile)
+        return tile
+
+    def _wheel(self, event):
+        self.canvas.yview_scroll(-1 if getattr(event, "delta", 0) > 0 else 1, "units")
+
+    def _resized(self, _event=None):
+        self.after(10, self.layout)
+
+    def layout(self, tries=0):
+        width = self.canvas.winfo_width()
+        if width < 80:
+            if tries < 6:                 # the canvas has no width yet
+                self.after(60, lambda: self.layout(tries + 1))
+            return
+        usable = max(1, width - 2 * self.pad)
+        columns = max(1, int(usable // (self.tile_width + self.pad)))
+        for index, tile in enumerate(self.tiles):
+            tile.grid(row=index // columns, column=index % columns,
+                      padx=self.pad // 2, pady=self.pad // 2, sticky="nsew")
+        for column in range(columns):
+            self.inner.columnconfigure(column, weight=1, uniform="tile")
+        self.canvas.itemconfigure(self.window, width=width)
+        self.update_idletasks()
+        self.canvas.configure(scrollregion=(0, 0, width,
+                                            max(1, self.inner.winfo_reqheight())))
+        if getattr(self, "_columns", None) != columns:
+            self._columns = columns
+            self.canvas.yview_moveto(0)     # a new shape starts at the top
+
+
 def reflow(container, tiles, tile_width, pad=8):
     """As many cards in a row as the width allows, and no more."""
     try:
@@ -1643,6 +1736,8 @@ class App(tk.Tk):
                                        anchor=text_anchor(), justify=text_justify(),
                                        font=(self.base_font[0], 10))
         self.subtitle_label.pack(fill="x", pady=(2, 0))
+        self.crumb_frame = tk.Frame(titles, bg=BG)
+        self.crumb_frame.pack(fill="x", pady=(6, 0))
         corner = tk.Frame(head, bg=BG)
         corner.pack(side=side_end(), anchor="n")
         self.lang_button = PillButton(corner, "English" if self.lang == "ar" else "عربي",
@@ -1978,8 +2073,43 @@ class App(tk.Tk):
         builders = (self._step_subject, self._step_year, self._step_paper,
                     self._step_questions, self._step_answers, self._step_generate)
         builders[self.step]()
+        self._paint_crumbs()
         self._update_footer()
         self._reveal()
+
+    def _paint_crumbs(self):
+        """The choices so far, each one a way back to the step it came from."""
+        frame = getattr(self, "crumb_frame", None)
+        if frame is None or not frame.winfo_exists():
+            return
+        for child in frame.winfo_children():
+            child.destroy()
+        session = self.session.get()
+        label = (T(self.engine.SESSIONS[session][2]) if session else T("Session"))
+        parts = (
+            (self.subject.get() or T("Subject"), 0, bool(self.subject.get())),
+            (self.year.get() or T("Year"), 1, bool(self.year.get())),
+            (label, 1, bool(session)),
+            (T("Paper %s", self.paper.get()) if self.paper.get() else T("Paper"),
+             2, bool(self.paper.get())),
+        )
+        family = self.base_font[0]
+        for position, (text, step, picked) in enumerate(parts):
+            if position:
+                tk.Label(frame, text="  /  ", bg=BG, fg="#AEB9C3",
+                         font=(family, 9)).pack(side=side_start())
+            here = (step == self.step) or (step == 1 and self.step == 1)
+            fg = MUTED if not picked else (INK if here else ACCENT)
+            item = tk.Label(frame, text=text, bg=BG, fg=fg,
+                            font=(family, 9, "bold" if here and picked else "normal"))
+            if picked and not here:
+                item.configure(cursor="hand2")
+                item.bind("<Button-1>", lambda event, s=step: self._crumb_go(s))
+            item.pack(side=side_start())
+
+    def _crumb_go(self, step):
+        if step <= getattr(self, "max_step", 0):
+            self._jump(step)
 
     def _reveal(self):
         """A short wipe from the top, so a new step arrives instead of appearing."""
@@ -2282,10 +2412,12 @@ class App(tk.Tk):
         self.subject.set(code)
         self._reset_below(1)
         self.max_step = max(self.max_step, 1)
+        self._paint_crumbs()
         self._update_footer()
 
     # ------------------------------------------------------------ 2 year
     def _step_year(self):
+        self._set_status("")            # nothing stale from another step
         card = self._card(None, None, fill_height=True)   # the step header says it
         grid = tk.Frame(card.inner, bg=PANEL)
         grid.pack(fill="both", expand=True)
@@ -2303,8 +2435,9 @@ class App(tk.Tk):
             self.session_tiles[code] = tile
         tk.Label(grid, text=T("Year"), bg=PANEL, fg=INK, anchor=text_anchor(),
                  font=(self.base_font[0], 10, "bold")).pack(fill="x", pady=(12, 0))
-        years_box = tk.Frame(grid, bg="#F7F9FB")
-        years_box.pack(fill="both", expand=True, pady=(4, 0))
+        self.years_scroll = TileScroll(grid, tile_width=210)
+        self.years_scroll.pack(fill="both", expand=True, pady=(4, 0))
+        years_box = self.years_scroll.inner
         if not self.years:
             self.years = [str(year) for year in range(time.localtime().tm_year,
                                                       2009, -1)]
@@ -2319,8 +2452,11 @@ class App(tk.Tk):
                  wraplength=520, font=(self.base_font[0], 9)).pack(fill="x",
                                                                   pady=(8, 0))
 
+        for tile in self.year_tiles.values():
+            self.years_scroll.add(tile)
+
         def lay_out(event=None):
-            reflow(years_box, list(self.year_tiles.values()), 210)
+            self.years_scroll.layout()
             reflow(sessions_box, list(self.session_tiles.values()), 230)
 
         grid.bind("<Configure>", lay_out)
@@ -2366,6 +2502,7 @@ class App(tk.Tk):
         self._reset_below(2)
         self.max_step = max(self.max_step, 2)
         self._paint_tiles()
+        self._paint_crumbs()
         self._update_footer()
         try:
             known = self.avail.entry(self.subject.get()).get("years", {})
@@ -2386,6 +2523,7 @@ class App(tk.Tk):
         self._reset_below(2)
         self.max_step = max(self.max_step, 2)
         self._paint_tiles()
+        self._paint_crumbs()
         self._update_footer()
         self._check_combo()
 
@@ -2417,7 +2555,7 @@ class App(tk.Tk):
         self.loading = True
         self.papers = {}
         self.papers_for = None
-        label = self.engine.SESSIONS[session][2]
+        label = T(self.engine.SESSIONS[session][2])
         self._set_status_key("Checking %s %s ...", (year, label), ACCENT)
         self._set_wait("Checking that year and session on the sites ...")
         self._sync_wait()
@@ -2444,7 +2582,7 @@ class App(tk.Tk):
             return                       # he moved on to another pair
         self.loading = False
         self._sync_wait()
-        label = self.engine.SESSIONS[session][2]
+        label = T(self.engine.SESSIONS[session][2])
         if problem:
             self._set_status_key("The sites did not answer. Check the internet, then "
                                  "press Check again.", (), WARN)
@@ -2584,8 +2722,9 @@ class App(tk.Tk):
             grid, text=T("%s  ·  %s", self.year.get(), T(label)), bg=PANEL, fg=INK,
             anchor=text_anchor(), font=(self.base_font[0], 11, "bold"))
         self.paper_heading.pack(fill="x", pady=(0, 6))
-        self.paper_box = tk.Frame(grid, bg=PANEL)
-        self.paper_box.pack(fill="both", expand=True)
+        self.paper_scroll = TileScroll(grid, tile_width=210)
+        self.paper_scroll.pack(fill="both", expand=True)
+        self.paper_box = self.paper_scroll.inner
         self.paper_tiles = {}
         self.paper_list = None
         self._fill_paper_list()
@@ -2611,6 +2750,9 @@ class App(tk.Tk):
             return
         for child in box.winfo_children():
             child.destroy()
+        scroll = getattr(self, "paper_scroll", None)
+        if scroll is not None:
+            scroll.tiles = []
         self.paper_tiles = {}
         codes = [str(one) for one in (self.papers or {}).get(self.session.get()) or []]
         if not codes:
@@ -2623,14 +2765,16 @@ class App(tk.Tk):
                               lambda c=code: self._pick_paper(c), height=78,
                               min_width=200, font=(self.base_font[0], 11, "bold"))
             self.paper_tiles[code] = tile
+            if scroll is not None:
+                scroll.add(tile)
 
         def lay_out(event=None):
-            reflow(box, list(self.paper_tiles.values()), 210)
+            if scroll is not None:
+                scroll.layout()
 
         box.bind("<Configure>", lay_out)
         box.after(0, lay_out)
-        box.after(120, lay_out)
-        box.after(400, lay_out)
+        box.after(150, lay_out)
         self._paint_tiles()
 
     def _pick_paper(self, code):
@@ -2643,6 +2787,7 @@ class App(tk.Tk):
         if undo is not None and undo.winfo_exists():
             undo.set_state(True)
         self._paint_tiles()
+        self._paint_crumbs()
         self._update_footer()
 
     def _on_paper_pick(self):
@@ -2655,6 +2800,7 @@ class App(tk.Tk):
         if undo is not None and undo.winfo_exists():
             undo.set_state(False)
         self._paint_tiles()
+        self._paint_crumbs()
         self._update_footer()
 
     def _start_papers(self):
