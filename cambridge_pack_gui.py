@@ -33,7 +33,7 @@ import tkinter.font as tkfont
 from tkinter import filedialog, messagebox, ttk
 
 APP_TITLE = "PastPack"
-APP_VERSION = "1.12"
+APP_VERSION = "1.14"
 
 
 def utf8_streams():
@@ -568,6 +568,7 @@ MUTED     = "#5B7284"     # secondary text
 ACCENT    = "#0E7C7B"     # the one accent colour (teal)
 ACCENT_DK = "#0A5F5E"
 ACCENT_SOFT = "#E2F2F1"
+ACCENT_PICK = "#CDE8E6"     # the chosen card: clearly deeper than a hover
 GOLD      = "#B98A1D"
 LINE      = "#D3DEE6"     # hairlines and card borders
 HEADER    = "#1B2430"     # sidebar
@@ -1466,6 +1467,9 @@ def show_error(parent, text):
     messagebox.showerror(APP_TITLE, text, parent=parent)
 
 
+HOVERED = [None]            # the one card the mouse is lighting up right now
+
+
 class TileButton(tk.Canvas):
     """A big card for one choice: the year, the session, the paper."""
 
@@ -1489,8 +1493,22 @@ class TileButton(tk.Canvas):
     def _set_hover(self, on):
         if self._dead:
             return
+        if on:
+            previous = HOVERED[0]
+            if previous is not None and previous is not self:
+                previous.clear_hover()      # one lit card at a time, never two
+            HOVERED[0] = self
+        elif HOVERED[0] is self:
+            HOVERED[0] = None
         self._hover = bool(on)
         self._fade(1.0 if on else 0.0)
+
+    def clear_hover(self):
+        """Back to plain white, whatever the mouse did on its way out."""
+        self._hover = False
+        if HOVERED[0] is self:
+            HOVERED[0] = None
+        self._fade(0.0)
 
     def _fade(self, target):
         """Light the card up over a few frames, and let it cool down again."""
@@ -1527,6 +1545,20 @@ class TileButton(tk.Canvas):
         self._active = bool(active)
         self._paint()
 
+    def destroy(self):
+        if HOVERED[0] is self:
+            HOVERED[0] = None
+        super().destroy()
+
+    def _draw_tick(self, width, height):
+        """A small tick in the corner of the card he actually picked."""
+        cx = width - 20
+        cy = 20
+        self.create_oval(cx - 9, cy - 9, cx + 9, cy + 9, fill=ACCENT, outline="")
+        self.create_line(cx - 4.2, cy + 0.2, cx - 1.2, cy + 3.4, cx + 4.4, cy - 3.6,
+                         fill="#FFFFFF", width=2.2, capstyle="round",
+                         joinstyle="round")
+
     def _click(self):
         if not self._dead and self.command:
             self.command()
@@ -1539,7 +1571,9 @@ class TileButton(tk.Canvas):
         if self._dead:
             fill, line, fore = "#F1F4F6", "#DFE6EC", "#A9B4BE"
         elif self._active:
-            fill, line, fore = ACCENT_SOFT, ACCENT, ACCENT_DK
+            # the chosen card: deeper teal and a heavier edge, so it never reads
+            # as a card the mouse happens to be over
+            fill, line, fore = ACCENT_PICK, ACCENT, ACCENT_DK
         else:
             fill = mix("#FFFFFF", "#E9F6F4", level)
             line = mix(LINE, ACCENT, level)
@@ -1551,7 +1585,9 @@ class TileButton(tk.Canvas):
             rounded_rect(self, 1.2, 1.2, width - 1.2, height - 1.2, 11, "",
                          mix(PANEL, ACCENT, 0.22 * level), 1)
         rounded_rect(self, 2.5, 2.5, width - 2.5, height - 2.5, 9, fill, line,
-                     1 + 0.7 * level)
+                     2.2 if self._active else 1 + 0.7 * level)
+        if self._active:
+            self._draw_tick(width, height)
         inner = max(40, width - 26)
         text, font = fit_text(self.text, self._font, inner)
         if self.sub:
@@ -1591,6 +1627,13 @@ class TileScroll(tk.Frame):
             self.canvas.bind(name, lambda event, a=amount, u=unit:
                              self.canvas.yview_scroll(a, u))
         self.canvas.bind("<Enter>", lambda event: self.canvas.focus_set())
+        self.canvas.bind("<Leave>", lambda event: self.clear_hovers(), add="+")
+        self.bind("<Leave>", lambda event: self.clear_hovers(), add="+")
+
+    def clear_hovers(self):
+        for tile in list(self.tiles):
+            if getattr(tile, "_hover", False) or getattr(tile, "_level", 0):
+                tile.clear_hover()
 
     def add(self, tile):
         try:
@@ -1802,6 +1845,9 @@ class App(tk.Tk):
         self.geometry("1060x740")
         self.minsize(860, 600)
         self.configure(bg=BG)
+        HOVERED[0] = None
+        self.bind_all("<Motion>", self._hover_watch, add="+")
+        self.bind_all("<Leave>", lambda event: self._clear_hovers(), add="+")
         self.base_font = pick_font(self, ("Dubai", "Noto Naskh Arabic",
                                           "IBM Plex Sans Arabic", "Segoe UI",
                                           "DejaVu Sans", "Helvetica"),
@@ -2310,6 +2356,23 @@ class App(tk.Tk):
         if getattr(self, "lang", "ar") == "en":
             return getattr(self, "latin_font", self.base_font)[0]
         return self.base_font[0]
+
+    def _hover_watch(self, event):
+        """If a card thinks the mouse is still on it and it is not, cool it down."""
+        card = HOVERED[0]
+        if card is None:
+            return
+        try:
+            under = self.winfo_containing(event.x_root, event.y_root)
+        except Exception:
+            return
+        if under is not card:
+            card.clear_hover()
+
+    def _clear_hovers(self):
+        card = HOVERED[0]
+        if card is not None:
+            card.clear_hover()
 
     def _bring_old_papers(self, engine):
         """Papers a previous version downloaded are copied in, never thrown away."""
