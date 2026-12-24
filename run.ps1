@@ -1,88 +1,167 @@
 # =====================================================================
-#  Cambridge Question Pack — المشغّل السريع
+#  PastPack - one-line launcher (Windows PowerShell)
 #
-#  الاستخدام من لينك (سطر واحد في PowerShell):
+#  Usage from a link (one line in PowerShell):
+#    irm https://is.gd/pastpack | iex
+#  Fallback, the same file on its direct URL:
 #    irm https://raw.githubusercontent.com/Sudabox/cambridge-paper-pack/main/run.ps1 | iex
 #
-#  أو من ملف على الجهاز: كليك يمين -> Run with PowerShell
+#  Or from a file on disk: right-click -> Run with PowerShell
 #
-#  اللي بيعمله بالترتيب:
-#    1) يدوّر على بايثون 3 (python أو py -3)
-#    2) يشوف PyMuPDF مسطّبة ولا لأ  (import pymupdf، وبعدها import fitz)
-#       مسطّبة -> بيعدّي على طول من غير أي تنزيل
-#       مش مسطّبة -> بيسطّبها مرة واحدة بس
-#    3) ينزّل الواجهة والسكربت الأصلي والـbat لو مش موجودين
-#    4) يفتح الواجهة، ولو حصل خطأ بيستنى ضغطة زرار قبل ما يقفل
+#  What it does, in order:
+#    1) Finds Python 3. If it is missing it installs it with winget.
+#    2) Checks PyMuPDF (import pymupdf first, then the old import fitz).
+#       Missing -> installs it once, light first then full.
+#    3) Checks tkinter, which the window needs. Missing -> installs Python
+#       with winget (that build includes tcl/tk) and uses the new Python.
+#       If winget is not there either, it says exactly what to click and
+#       offers to run the engine in this console instead.
+#    4) Downloads the GUI (refreshed every run), the .bat, and the engine
+#       (an existing engine file is never overwritten).
+#    5) Opens the window, or runs the console engine.
 #
-#  ملاحظة مقصودة: مفيش "Stop" عام هنا. أوامر بايثون وpip بيكتبوا تحذيرات
-#  على stderr (زي تحذير fitz القديم)، وبوور شل بيحوّلها لأخطاء بتوقف
-#  السكربت لو ErrorActionPreference = Stop. عشان كده بنوجّه stderr للـnull
-#  وبنأكد على exit code، والتحذيرات مش بتوقف حاجة.
+#  Nothing to install by hand: every install step is announced before it
+#  starts, because each one takes a minute or so.
+#
+#  Deliberate: there is no global "Stop" here. python, pip and winget write
+#  progress and warnings to stderr, and PowerShell turns those into errors
+#  that would abort the script. So stderr goes to $null and the exit code
+#  decides. Warnings never stop anything.
+#
+#  All console text is plain English on purpose: Arabic letters come out
+#  reversed (bidi) in the Windows console and cannot be read there.
 # =====================================================================
 
 $ErrorActionPreference = 'Continue'
 
-# عشان العربي يطلع صح في الكونسول
-try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
-
 # ---------------------------------------------------------------------
-# مكان الريبو — بيتغيّر لو اتغيّر اسم الحساب أو الريبو
+# Repo location - change only if the account or repo name changes
 # ---------------------------------------------------------------------
-$RepoRaw = 'https://raw.githubusercontent.com/Sudabox/cambridge-paper-pack/main'
-$GuiFile = 'cambridge_pack_gui.py'
+$RepoRaw    = 'https://raw.githubusercontent.com/Sudabox/cambridge-paper-pack/main'
+$GuiFile    = 'cambridge_pack_gui.py'
 $EngineFile = 'cambridge_question_pack.py'
-$BatFile = 'Run-Cambridge-Pack.bat'
+$BatFile    = 'Run-Cambridge-Pack.bat'
+$PyWingetId = 'Python.Python.3.12'
 
 # ---------------------------------------------------------------------
-# 0) فولدر الشغل
-#    لو الملف بيتشغّل من على الجهاز: الفولدر اللي هو فيه
-#    لو جاي من لينك (irm | iex): فولدر ثابت في حساب المستخدم
+# 0) Work folder
+#    Started from a file on disk -> the folder the file sits in.
+#    Started from a link (irm | iex) -> a fixed folder in the user profile.
 # ---------------------------------------------------------------------
 if ($PSScriptRoot) { $Work = $PSScriptRoot }
-else { $Work = Join-Path $env:LOCALAPPDATA 'CambridgePack' }
+else { $Work = Join-Path $env:LOCALAPPDATA 'PastPack' }
 
 if (-not (Test-Path -LiteralPath $Work)) {
     New-Item -ItemType Directory -Path $Work -Force | Out-Null
 }
 
 Write-Host ""
-Write-Host "فولدر الشغل: $Work" -ForegroundColor DarkGray
+Write-Host "Work folder: $Work" -ForegroundColor DarkGray
+
+function Pause-BeforeExit {
+    if ($Host.Name -eq 'ConsoleHost') { Read-Host "Press Enter to close" | Out-Null }
+}
 
 function Stop-WithMessage($msg) {
     Write-Host ""
     Write-Host $msg -ForegroundColor Yellow
-    if ($Host.Name -eq 'ConsoleHost') { Read-Host "اضغط Enter للخروج" | Out-Null }
+    Pause-BeforeExit
     exit 1
 }
 
 # ---------------------------------------------------------------------
-# 1) بايثون — بندوّر على python ثم py -3 ونتأكد إنه فعلاً 3 وبيشتغل
-#    كل أمر خارجي بيتوجّه stderr بتاعه للـnull، والحكم على exit code بس
+# 1) Python
 # ---------------------------------------------------------------------
-$Python = $null
-foreach ($cand in @(@{ Exe = 'python'; Pre = @() }, @{ Exe = 'py'; Pre = @('-3') })) {
-    if (-not (Get-Command $cand.Exe -ErrorAction SilentlyContinue)) { continue }
-    & $cand.Exe @($cand.Pre + @('-c', 'import sys; sys.exit(0 if sys.version_info[0] >= 3 else 1)')) *> $null
-    if ($LASTEXITCODE -eq 0) { $Python = $cand; break }
+
+# Bring PATH up to date inside this session, so a Python that was just
+# installed can be found without closing the window.
+function Update-SessionPath {
+    $machine = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+    $user    = [Environment]::GetEnvironmentVariable('Path', 'User')
+    $parts = @()
+    if ($machine) { $parts += $machine }
+    if ($user)    { $parts += $user }
+    if ($parts.Count -gt 0) { $env:Path = ($parts -join ';') }
 }
+
+# The exact place winget puts Python when it installs it for this user.
+function Find-FreshPython {
+    $paths = @()
+    if ($env:LOCALAPPDATA) {
+        $paths += (Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\python.exe')
+        $paths += (Join-Path $env:LOCALAPPDATA 'Programs\Python\Python313\python.exe')
+    }
+    foreach ($base in @($env:ProgramFiles, ${env:ProgramFiles(x86)})) {
+        if ($base) {
+            $paths += (Join-Path $base 'Python312\python.exe')
+            $paths += (Join-Path $base 'Python313\python.exe')
+        }
+    }
+    foreach ($p in $paths) {
+        if ($p -and (Test-Path -LiteralPath $p)) { return @{ Exe = $p; Pre = @() } }
+    }
+    return $null
+}
+
+# Looks for a working Python 3: python on PATH, then py -3, then the
+# install locations winget uses.
+function Find-Python {
+    foreach ($cand in @(@{ Exe = 'python'; Pre = @() }, @{ Exe = 'py'; Pre = @('-3') })) {
+        if (-not (Get-Command $cand.Exe -ErrorAction SilentlyContinue)) { continue }
+        & $cand.Exe @($cand.Pre + @('-c', 'import sys; sys.exit(0 if sys.version_info[0] >= 3 else 1)')) *> $null
+        if ($LASTEXITCODE -eq 0) { return $cand }
+    }
+    $fresh = Find-FreshPython
+    if ($fresh) {
+        & $fresh.Exe @('-c', 'import sys; sys.exit(0 if sys.version_info[0] >= 3 else 1)') *> $null
+        if ($LASTEXITCODE -eq 0) { return $fresh }
+    }
+    return $null
+}
+
+function Test-Winget {
+    return [bool](Get-Command winget -ErrorAction SilentlyContinue)
+}
+
+# Installs Python with winget. Always announced first: it takes a minute.
+function Install-PythonWinget([string]$why) {
+    if (-not (Test-Winget)) { return $false }
+    Write-Host ""
+    Write-Host $why -ForegroundColor Yellow
+    Write-Host "Installing Python 3.12 with winget. This takes about a minute, please wait ..." -ForegroundColor Yellow
+    & winget install -e --id $PyWingetId --accept-package-agreements --accept-source-agreements --silent *> $null
+    $code = $LASTEXITCODE
+    Update-SessionPath
+    Write-Host "winget finished (exit code $code)." -ForegroundColor DarkGray
+    return $true
+}
+
+$Python = Find-Python
 
 if (-not $Python) {
-    Stop-WithMessage @"
-بايثون مش موجود على الجهاز (أو مش على الـPATH).
+    if (Test-Winget) {
+        Install-PythonWinget "Python was not found on this PC, so it has to be installed first." | Out-Null
+        $Python = Find-Python
+    }
+    if (-not $Python) {
+        Stop-WithMessage @"
+Python 3 was not found, and it could not be installed automatically.
 
-نزّله من: https://www.python.org/downloads/windows/
-ووقت التسطيب علّم على الخيار: Add python.exe to PATH
-وبعد كده شغّل السطر ده تاني.
+Install it by hand from: https://www.python.org/downloads/windows/
+During setup tick the box: "Add python.exe to PATH"
+Then run the install line again.
 "@
+    }
+    Write-Host ("Python is ready: " + $Python.Exe) -ForegroundColor Green
 }
 
-# بيتأكد إن موديول معيّن بيتحمّل — التحذيرات على stderr مش بتهمنا، الـexit code هو الحكم
+# True when the module imports. Warnings on stderr do not matter: exit code only.
 function Test-PythonModule([string]$name) {
     & $Python.Exe @($Python.Pre + @('-c', "import $name")) *> $null
     return ($LASTEXITCODE -eq 0)
 }
 
-# تسطيب باكدج بـpip — بنلوج آخر كام سطر بس لو فشل، والتحذيرات مش بتوقف حاجة
+# pip install. On failure the last lines are shown; warnings never stop anything.
 function Install-PdfLib([string[]]$pipArgs) {
     $log = & $Python.Exe @($Python.Pre + @('-m', 'pip', 'install', '--disable-pip-version-check') + $pipArgs) 2>&1
     $code = $LASTEXITCODE
@@ -94,30 +173,30 @@ function Install-PdfLib([string[]]$pipArgs) {
 }
 
 # ---------------------------------------------------------------------
-# 2) PyMuPDF — الاسم الحديث pymupdf الأول، والقديم fitz كخطة بديلة
+# 2) PyMuPDF - the modern name pymupdf first, the old name fitz as backup
 # ---------------------------------------------------------------------
-Write-Host -NoNewline "بختبر PyMuPDF ... "
+Write-Host -NoNewline "Checking PyMuPDF ... "
 $pdfModule = $null
 foreach ($m in @('pymupdf', 'fitz')) {
     if (Test-PythonModule $m) { $pdfModule = $m; break }
 }
 
 if ($pdfModule) {
-    Write-Host "موجودة، مفيش داعي لتنزيل حاجة." -ForegroundColor Green
+    Write-Host "found, nothing to download." -ForegroundColor Green
 }
 else {
-    Write-Host "مش موجودة، هسطّبها مرة واحدة بس ..." -ForegroundColor Yellow
+    Write-Host "missing, installing it now (this can take a minute) ..." -ForegroundColor Yellow
 
-    # الأول النسخة الخفيفة (باكدج واحدة صغيرة)
-    Write-Host "  بنجرّب التحميل الخفيف ..." -ForegroundColor DarkGray
+    # First the small package on its own
+    Write-Host "  trying the light install ..." -ForegroundColor DarkGray
     Install-PdfLib @('--no-deps', 'pymupdf') | Out-Null
     foreach ($m in @('pymupdf', 'fitz')) {
         if (Test-PythonModule $m) { $pdfModule = $m; break }
     }
 
-    # لو لسه مش شغالة، التسطيب الكامل مع الحاجات التابعة
+    # Still missing -> full install with its dependencies
     if (-not $pdfModule) {
-        Write-Host "  النسخة الخفيفة مش كفاية، بنسطّبها بالكامل ..." -ForegroundColor DarkGray
+        Write-Host "  light install was not enough, doing the full install ..." -ForegroundColor DarkGray
         Install-PdfLib @('pymupdf') | Out-Null
         foreach ($m in @('pymupdf', 'fitz')) {
             if (Test-PythonModule $m) { $pdfModule = $m; break }
@@ -126,44 +205,69 @@ else {
 
     if (-not $pdfModule) {
         Stop-WithMessage @"
-تسطيب PyMuPDF مكمّلش (ممكن النت ورا بروكسي أو الـpip قديم).
-شغّل السطر ده بنفسك وبعد كده جرّب تاني:
+Installing PyMuPDF did not finish (network proxy, or an old pip).
+
+Run this yourself, then try the install line again:
     python -m pip install pymupdf
 "@
     }
-    Write-Host "PyMuPDF اتسطّبت." -ForegroundColor Green
+    Write-Host "PyMuPDF installed." -ForegroundColor Green
 }
 
 # ---------------------------------------------------------------------
-# 3) ملفات البرنامج — بتتنزّل مرة واحدة بس
+# 3) tkinter - the window needs it. It is missing on Windows Python
+#    builds installed without "tcl/tk and IDLE". Fix: install the winget
+#    Python build, which always includes tcl/tk, and use that Python.
+# ---------------------------------------------------------------------
+Write-Host -NoNewline "Checking tkinter ... "
+$hasTk = Test-PythonModule 'tkinter'
+if ($hasTk) { Write-Host "ok." -ForegroundColor Green }
+else {
+    Write-Host "missing." -ForegroundColor Yellow
+    if (Test-Winget) {
+        Install-PythonWinget "The window needs tkinter. Installing the winget Python build, which includes tcl/tk." | Out-Null
+        $fresh = Find-FreshPython
+        if ($fresh) {
+            $Python = $fresh
+            Write-Host ("Switching to: " + $Python.Exe) -ForegroundColor DarkGray
+        }
+        Write-Host -NoNewline "Checking tkinter again ... "
+        $hasTk = Test-PythonModule 'tkinter'
+        if ($hasTk) { Write-Host "ok." -ForegroundColor Green } else { Write-Host "still missing." -ForegroundColor Yellow }
+    }
+}
+
+# ---------------------------------------------------------------------
+# 4) Program files - downloaded once, except the GUI which is refreshed
 # ---------------------------------------------------------------------
 function Get-RepoFile($name, [switch]$Refresh) {
     $dest = Join-Path $Work $name
     if ((Test-Path -LiteralPath $dest) -and -not $Refresh) { return }
     $tmp = "$dest.new"
-    Write-Host -NoNewline "بنزّل $name ... "
+    Write-Host -NoNewline "Downloading $name ... "
     try {
         Invoke-WebRequest -Uri "$RepoRaw/$name" -OutFile $tmp -UseBasicParsing -ErrorAction Stop
         Move-Item -LiteralPath $tmp -Destination $dest -Force
-        Write-Host "تم." -ForegroundColor Green
+        Write-Host "done." -ForegroundColor Green
     }
     catch {
         if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
         if (Test-Path -LiteralPath $dest) {
-            Write-Host "مش قادر أحدّثه (النت؟) — هستخدم النسخة الموجودة." -ForegroundColor Yellow
+            Write-Host "could not refresh (network?) - using the copy already here." -ForegroundColor Yellow
         }
         else {
-            Stop-WithMessage "تنزيل $name فشل: $($_.Exception.Message)"
+            Stop-WithMessage "Downloading $name failed: $($_.Exception.Message)"
         }
     }
 }
 
-# الواجهة بتتحدّث كل مرة (ملف صغير) — المحرّك والـbat مش بيتغطّوا لو موجودين
+# The GUI is refreshed every run (small file). The .bat and the engine are
+# not touched when they are already there.
 Get-RepoFile $GuiFile -Refresh
 Get-RepoFile $BatFile
 
-# السكربت الأصلي v6.9 — لو فيه نسخة موجودة أصلاً (بأي اسم فيه رقم نسخة)
-# مش بننزّل حاجة، عشان منغطّيش على نسخة أحدث عنده
+# The engine: if any cambridge_question_pack*.py is already here (any version
+# in the name) nothing is downloaded, so a newer local copy is never replaced.
 $engine = Get-ChildItem -LiteralPath $Work -Filter 'cambridge_question_pack*.py' -File -ErrorAction SilentlyContinue
 if (-not $engine) {
     Get-RepoFile $EngineFile
@@ -171,20 +275,59 @@ if (-not $engine) {
 }
 if (-not $engine) {
     Stop-WithMessage @"
-مش لاقي السكربت الأصلي (cambridge_question_pack*.py) في الفولدر ده:
+The engine (cambridge_question_pack*.py) is not in this folder:
     $Work
-جرّب تشغّل السطر تاني، ولو المشكلة فضلت نزّل الملف من الريبو وحطّه جنب الواجهة.
+Run the install line again, or download the file from the repo and put it
+next to the GUI.
 "@
 }
-Write-Host ("المحرّك: " + $engine[0].Name) -ForegroundColor DarkGray
+$enginePath = Join-Path $Work $engine[0].Name
+Write-Host ("Engine: " + $engine[0].Name) -ForegroundColor DarkGray
 
 # ---------------------------------------------------------------------
-# 4) التشغيل
+# 5) Run - the window when tkinter is there, the console engine when not
 # ---------------------------------------------------------------------
-Write-Host "بفتح الواجهة ..." -ForegroundColor Green
+if (-not $hasTk) {
+    Write-Host ""
+    Write-Host "This Python still has no tkinter, so the PastPack window cannot open." -ForegroundColor Yellow
+    Write-Host "To fix it by hand (about two minutes):"
+    Write-Host "  1. Download Python from: https://www.python.org/downloads/windows/"
+    Write-Host "  2. Run the installer and choose Modify (or Install)."
+    Write-Host "  3. Tick 'tcl/tk and IDLE', then continue."
+    Write-Host "  4. Run the install line again."
+    Write-Host ""
+    Write-Host "Meanwhile the engine can run right here in this console, without a window."
+    $answer = Read-Host "Run the engine in this console now? [Y/N]"
+    if ($answer -match '^\s*(y|yes)\s*$') {
+        Write-Host ""
+        Write-Host ("Running the engine: " + $engine[0].Name) -ForegroundColor Green
+        Push-Location -LiteralPath $Work
+        & $Python.Exe @($Python.Pre + @($enginePath))
+        $engCode = $LASTEXITCODE
+        Pop-Location
+        Write-Host ""
+        if ($null -eq $engCode -or $engCode -eq 0) {
+            Write-Host "Engine finished." -ForegroundColor Green
+            $engCode = 0
+        }
+        else {
+            Write-Host "Engine exited with code $engCode." -ForegroundColor Yellow
+        }
+        Pause-BeforeExit
+        exit $engCode
+    }
+    Write-Host ""
+    Write-Host "Without tkinter there is nothing to open. Add tcl/tk, then run the line again." -ForegroundColor Yellow
+    Pause-BeforeExit
+    exit 1
+}
+
+Write-Host "Opening the PastPack window ..." -ForegroundColor Green
+Push-Location -LiteralPath $Work
 & $Python.Exe @($Python.Pre + @((Join-Path $Work $GuiFile)))
 $guiCode = $LASTEXITCODE
+Pop-Location
 
-if ($guiCode -ne $null -and $guiCode -ne 0) {
-    Stop-WithMessage "الواجهة قفلت بكود خطأ $guiCode — شوف الرسالة اللي فوق."
+if ($null -ne $guiCode -and $guiCode -ne 0) {
+    Stop-WithMessage "The window closed with error code $guiCode - see the message above."
 }
