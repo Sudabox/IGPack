@@ -15,11 +15,14 @@ import base64
 import importlib.util
 import shutil
 import json
+import math
 import os
 import queue
 import re
+import subprocess
 import sys
 import threading
+import time
 import traceback
 from pathlib import Path
 
@@ -421,6 +424,20 @@ def vis(text):
     if not _has_arabic(str(text)):
         return text
     return "\n".join(_bidi(_shape(line)) for line in str(text).split("\n"))
+
+
+def open_externally(path):
+    """Show a PDF in the reader the computer already has, when the window cannot."""
+    try:
+        if os.name == "nt":
+            os.startfile(str(path))            # noqa: S606 - his own file, his own machine
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", str(path)])
+        else:
+            subprocess.Popen(["xdg-open", str(path)])
+        return True
+    except Exception:
+        return False
 
 
 def wrap_vis(text, family, size, pixels):
@@ -1058,6 +1075,13 @@ AR.update({
     "Preview Question Paper": "معاينة ورقة الأسئلة",
     "Downloading the paper for the preview ...": "بينزّل الورقة للمعاينة ...",
     "The paper could not be opened.": "مش قادر أفتح الورقة.",
+    "I could not show the paper.": "مش قادر أعرض الورقة.",
+    "Open it in the reader": "افتحها في القارئ",
+    "The preview window did not appear.": "نافذة المعاينة ما ظهرتش.",
+    "Preview open.": "المعاينة مفتوحة.",
+    "Preview": "معاينة",
+    "Drawing the page ...": "بيرسم الصفحة ...",
+    "One moment ...": "استنى شوية ...",
     "Preview open.": "المعاينة مفتوحة.",
     "Fit width": "عرض الصفحة",
     "Close": "قفل",
@@ -1303,9 +1327,15 @@ class App(tk.Tk):
         except OSError:
             self.cache = engine.default_cache_dir()
         self._bring_old_papers(engine)
+        self._preview_env()
         self.kept_path = self.cache / "kept.json"
         self.kept_tags = self._load_kept()
         self.cache_warned = False
+        self.preview_cache = {}
+        self.preview_token = 0
+        self.preview_wanted = False
+        self.preview_panel = None
+        self.fetching_paper = False
         self.avail = engine.Availability(self.cache, say=self._say)
         self.events = queue.Queue()
         self.busy = False
@@ -1426,26 +1456,31 @@ class App(tk.Tk):
 
         line = tk.Frame(right, bg=LINE, height=1)
         line.pack(fill="x", side="bottom")
-        self.foot = tk.Frame(right, bg=PANEL, height=62)
+        self.foot = tk.Frame(right, bg=PANEL, height=58)
         self.foot.pack(fill="x", side="bottom")
         self.foot.pack_propagate(False)
+        tk.Frame(self.foot, bg=LINE, height=1).pack(fill="x", side="top")
 
         self.body = tk.Frame(right, bg=BG)
         self.body.pack(fill="both", expand=True, padx=24, pady=(4, 0))
-        self.back_button = PillButton(self.foot, "Back", self._back, kind="ghost",
-                                      height=34, pad_x=18,
-                                      font=(self.base_font[0], 10))
-        self.next_button = PillButton(self.foot, "Next", self._next, kind="primary",
-                                      height=34, pad_x=26,
-                                      font=(self.base_font[0], 10, "bold"))
+        self.foot_mid = tk.Frame(self.foot, bg=PANEL)
+        self.back_button = PillButton(self.foot_mid, "Back", self._back, kind="ghost",
+                                      height=38, pad_x=24,
+                                      font=(self.base_font[0], 12))
+        self.next_button = PillButton(self.foot_mid, "Next", self._next,
+                                      kind="primary", height=38, pad_x=34,
+                                      font=(self.base_font[0], 12, "bold"))
         self.hint_label = tk.Label(self.foot, text="", bg=PANEL, fg=MUTED,
-                                   anchor=text_anchor(), justify=text_justify(),
+                                   anchor="center", justify="center",
                                    font=(self.base_font[0], 9))
 
     # ------------------------------------------------------------ helpers
-    def _card(self, title, subtitle=None):
-        card = Card(self.body, page_bg=BG, pad=16)
-        card.pack(fill="x", pady=(0, 12))
+    def _card(self, title, subtitle=None, fill_height=False):
+        card = Card(self.body, page_bg=BG, pad=16, auto_height=not fill_height)
+        if fill_height:
+            card.pack(fill="both", expand=True, pady=(0, 12))
+        else:
+            card.pack(fill="x", pady=(0, 12))
         if title:
             tk.Label(card.inner, text=T(title), bg=PANEL, fg=INK,
                      font=(self.base_font[0], 12, "bold"),
@@ -1453,10 +1488,29 @@ class App(tk.Tk):
         if subtitle:
             tk.Label(card.inner, text=T(subtitle), bg=PANEL, fg=MUTED,
                      anchor=text_anchor(), justify=text_justify(),
-                     font=(self.base_font[0], 9)).pack(fill="x", pady=(1, 8))
+                     font=(self.base_font[0], 9)).pack(fill="x", pady=(1, 4))
+        self._status_label(card.inner)          # what is happening comes first
+        self.wait_area = tk.Frame(card.inner, bg=PANEL, height=34)
+        self.wait_area.pack(fill="x")           # room for the waiting animation
+        self.wait_area.pack_propagate(False)
+        self.wait_canvas = tk.Canvas(self.wait_area, width=30, height=30, bg=PANEL,
+                                     highlightthickness=0, bd=0)
+        self.wait_label = tk.Label(self.wait_area, text="", bg=PANEL, fg=MUTED,
+                                   anchor=text_anchor(),
+                                   font=(self.base_font[0], 9))
+        self._wait_running = False
+        self._sync_wait()
         return card
 
     def _status_label(self, parent, pady=(8, 0)):
+        """One status line per step, at the top of its card, never at the bottom."""
+        existing = getattr(self, "status_label", None)
+        if existing is not None:
+            try:
+                if existing.winfo_exists() and existing.master is parent:
+                    return existing
+            except Exception:
+                pass
         self.status_label = tk.Label(parent, text=self._status_text(), bg=PANEL,
                                      fg=self.status_fg, anchor=text_anchor(),
                                      justify=text_justify(),
@@ -1469,6 +1523,66 @@ class App(tk.Tk):
             return T(self.status_key, *self.status_args)
         return self.status
 
+    def _working(self):
+        """True while the program is fetching or reading something."""
+        return bool(getattr(self, "loading", False) or getattr(self, "busy", False)
+                    or getattr(self, "fetching_paper", False))
+
+    def _sync_wait(self):
+        """Show the waiting animation while work is going on, hide it when it ends."""
+        area = getattr(self, "wait_area", None)
+        if area is None or not area.winfo_exists():
+            return
+        working = self._working()
+        if working:
+            if not self.wait_canvas.winfo_manager():
+                self.wait_canvas.pack(side=side_start(), padx=gap(2, 8), pady=2)
+                self.wait_label.configure(text=T("One moment ..."))
+                self.wait_label.pack(side=side_start())
+            if not self._wait_running:
+                self._wait_running = True
+                self._spin_wait()
+        else:
+            self._wait_running = False
+            self.wait_canvas.pack_forget()
+            self.wait_label.pack_forget()
+
+    def _spin_wait(self):
+        """A small ring of dots turning while the program waits. Main thread only."""
+        canvas = getattr(self, "wait_canvas", None)
+        if not getattr(self, "_wait_running", False) or canvas is None:
+            return
+        try:
+            if not canvas.winfo_exists():
+                return
+        except Exception:
+            return
+        self._wait_step = (getattr(self, "_wait_step", 0) + 1) % 8
+        canvas.delete("all")
+        for index in range(8):
+            angle = math.radians(index * 45)
+            bright = (index == self._wait_step)
+            radius = 11 if bright else 9
+            x = 15 + radius * math.cos(angle)
+            y = 15 + radius * math.sin(angle)
+            size = 2.6 if bright else 1.9
+            canvas.create_oval(x - size, y - size, x + size, y + size,
+                               fill=ACCENT if bright else "#C9D4E0", outline="")
+        self.after(110, self._spin_wait)
+
+    def _spin(self):
+        """Three dots after the status line while work is going on."""
+        self._spin_step = (getattr(self, "_spin_step", 0) + 1) % 4
+        label = getattr(self, "status_label", None)
+        if not self._working():
+            if label is not None and label.winfo_exists():
+                label.configure(text=self._status_text())
+            return
+        if label is not None and label.winfo_exists():
+            label.configure(text=self._status_text() + "." * self._spin_step,
+                            fg=ACCENT if self.status_fg == MUTED else self.status_fg)
+        self.after(420, self._spin)
+
     def _set_status(self, text="", fg=MUTED):
         """A sentence that is already in the right language."""
         self.status = text
@@ -1478,6 +1592,9 @@ class App(tk.Tk):
         label = getattr(self, "status_label", None)
         if label is not None and label.winfo_exists():
             label.configure(text=text, fg=fg)
+        self._sync_wait()
+        if self._working():
+            self.after(420, self._spin)
 
     def _set_status_key(self, key, args=(), fg=MUTED):
         """A sentence kept as a key, so a language flip redraws it in the new one."""
@@ -1488,6 +1605,9 @@ class App(tk.Tk):
         label = getattr(self, "status_label", None)
         if label is not None and label.winfo_exists():
             label.configure(text=self.status, fg=fg)
+        self._sync_wait()
+        if self._working():
+            self.after(420, self._spin)
 
     def _say(self, text):
         self.events.put(("log", str(text)))
@@ -1586,19 +1706,25 @@ class App(tk.Tk):
         self._update_footer()
 
     def _update_footer(self):
+        """Back and next sit together in the middle: no wide gap between them."""
         for widget in (self.back_button, self.next_button, self.hint_label):
             widget.pack_forget()
+        self.foot_mid.place_forget()
+        shown = False
         if self.step > 0:
-            self.back_button.pack(side=side_start(), padx=gap(16, 0), pady=13)
+            self.back_button.pack(side=side_start(), padx=gap(0, 10))
+            shown = True
         if self.step < len(self.STEPS) - 1:
             self.next_button.set_text(T("Next"))
             self.next_button.set_state(self._ready(self.step) and not self.busy)
-            self.next_button.pack(side=side_end(), padx=gap(0, 16), pady=13)
+            self.next_button.pack(side=side_start())
+            shown = True
+        if shown:
+            self.foot_mid.place(relx=0.5, rely=0.5, anchor="center")
         missing = self._missing(self.step)
         if missing:
             self.hint_label.configure(text=T(missing), fg=MUTED)
-            self.hint_label.pack(side=side_start(), padx=gap(16, 0), fill="x",
-                                 expand=True)
+            self.hint_label.pack(side=side_start(), padx=gap(18, 18))
 
     # ------------------------------------------------------------ cache
     def _bring_old_papers(self, engine):
@@ -1769,12 +1895,6 @@ class App(tk.Tk):
 
     def _on_close(self):
         """Closing the window: the papers no exam was generated from go."""
-        preview = getattr(self, "preview_window", None)
-        if preview is not None:
-            try:
-                preview.destroy()
-            except Exception:
-                pass
         removable = [path for path in self._cache_pdfs() if not self._is_kept(path)]
         if removable:
             spare = sum(path.stat().st_size for path in removable
@@ -1910,6 +2030,9 @@ class App(tk.Tk):
         if not subject or self.loading:
             return
         self.loading = True
+        retry_now = getattr(self, "retry_year_button", None)
+        if retry_now is not None and retry_now.winfo_exists():
+            retry_now.set_state(False)
         self._set_status_key("Loading the years ...", (), ACCENT)
         retry = getattr(self, "retry_year_button", None)
         if retry is not None and retry.winfo_exists():
@@ -1963,7 +2086,8 @@ class App(tk.Tk):
 
     # ------------------------------------------------------------ 3 paper
     def _step_paper(self):
-        card = self._card("Paper", "Pick the session, then the paper.")
+        card = self._card("Paper", "Pick the session, then the paper.",
+                          fill_height=True)
         columns = tk.Frame(card.inner, bg=PANEL)
         columns.pack(fill="x")
         self.column_boxes = {}
@@ -1975,11 +2099,16 @@ class App(tk.Tk):
                               fg=INK, anchor=text_anchor(),
                               font=(self.base_font[0], 10, "bold"))
             header.pack(fill="x", pady=(0, 4))
-            outer, body = self._scroll_area(column, 322, 190)
+            outer, body = self._scroll_area(column, 140, 190)
             outer.pack(fill="both", expand=True)
             self.column_boxes[code] = (header, body)
         self.paper_rows = {}
         self._fill_papers()
+
+        holder = tk.Frame(card.inner, bg=PANEL)
+        holder.pack(fill="both", expand=True, pady=(10, 0))
+        self.papers_panel = PreviewPanel(holder, self, self.base_font[0])
+        self.papers_panel.pack(fill="both", expand=True)
 
         row = tk.Frame(card.inner, bg=PANEL)
         row.pack(fill="x", pady=(8, 0))
@@ -1990,20 +2119,27 @@ class App(tk.Tk):
         self.retry_paper_button = PillButton(row, "Retry", self._start_papers,
                                              kind="ghost", height=28,
                                              font=(self.base_font[0], 9))
-        self.preview_button = PillButton(row, "Preview Question Paper",
-                                         self._open_preview, kind="primary",
+        self.preview_button = PillButton(row, "Preview",
+                                         self._preview_from_papers, kind="primary",
                                          height=28, font=(self.base_font[0], 9))
-        self.preview_button.set_state(bool(self.paper.get()))
+        self.preview_button.set_state(bool(self.paper.get()) and not self.loading)
         self.preview_button.pack(side=side_start(), padx=gap(10, 0))
         self._status_label(card.inner)
         if not self.papers and self.papers_for != (self.subject.get(), self.year.get()):
             self._start_papers()
+        elif self.paper.get() and self.papers:
+            self._start_paper_fetch()      # the paper chosen before is shown again
 
     def _fill_papers(self):
         boxes = getattr(self, "column_boxes", None)
         if not boxes:
             return
         for code, (header, body) in boxes.items():
+            try:
+                if not header.winfo_exists() or not body.winfo_exists():
+                    continue            # the paper step is not on screen any more
+            except Exception:
+                continue
             header.configure(fg=INK)
             for child in body.winfo_children():
                 child.destroy()
@@ -2050,6 +2186,7 @@ class App(tk.Tk):
         self._reset_below(3)
         self.max_step = max(self.max_step, 3)
         self._fill_papers()
+        self._start_paper_fetch()
         if getattr(self, "undo_button", None) is not None:
             self.undo_button.set_state(True)
         if getattr(self, "preview_button", None) is not None:
@@ -2113,6 +2250,14 @@ class App(tk.Tk):
         self._set_status_key("%d papers found.", (total,), OK if total else WARN)
         if shown:
             retry.pack_forget()
+        button = getattr(self, "preview_button", None)
+        if button is not None and button.winfo_exists():
+            button.set_state(bool(self.paper.get()))
+        undo = getattr(self, "undo_button", None)
+        if undo is not None and undo.winfo_exists():
+            undo.set_state(bool(self.paper.get()))
+        if self.step == 3 and self.paper_key != self._paper_key() and not self.loading:
+            self._start_paper_read()        # the questions step was waiting for this
 
     # ------------------------------------------------------------ 4 questions
     def _paper_key(self):
@@ -2121,24 +2266,33 @@ class App(tk.Tk):
 
     def _step_questions(self):
         card = self._card("Questions",
-                          "Tick the questions from the list, or type their numbers.")
-        top = tk.Frame(card.inner, bg=PANEL)
-        top.pack(fill="x")
-        tk.Label(top, text=T("Type the numbers with commas, e.g. 1-5, 7a, 9(b)"),
+                          "Tick the questions from the list, or type their numbers.",
+                          fill_height=True)
+        split = tk.Frame(card.inner, bg=PANEL)
+        split.pack(fill="both", expand=True)
+
+        paper_side = tk.Frame(split, bg=PANEL)
+        paper_side.pack(side=side_end(), fill="both", expand=True, padx=gap(12, 0))
+        self.preview_panel = PreviewPanel(paper_side, self, self.base_font[0])
+        self.preview_panel.pack(fill="both", expand=True)
+
+        side = tk.Frame(split, bg=PANEL, width=360)
+        side.pack(side=side_start(), fill="y")
+        side.pack_propagate(False)
+        tk.Label(side, text=T("Type the numbers with commas, e.g. 1-5, 7a, 9(b)"),
                  bg=PANEL, fg=MUTED, anchor=text_anchor(),
-                 font=(self.base_font[0], 9)).pack(side=side_start())
-        self.q_entry = tk.Entry(top, textvariable=self.q_text, font=self.base_font,
+                 font=(self.base_font[0], 9)).pack(fill="x")
+        self.q_entry = tk.Entry(side, textvariable=self.q_text, font=self.base_font,
                                 relief="flat", bd=0, highlightthickness=1,
                                 highlightbackground=LINE, highlightcolor=ACCENT,
-                                justify=text_anchor() == "e" and "right" or "left")
-        self.q_entry.pack(side=side_start(), fill="x", expand=True, padx=gap(10, 0),
-                          ipady=4)
+                                justify="right" if RTL else "left")
+        self.q_entry.pack(fill="x", pady=(4, 8), ipady=4)
         self.q_text.trace_add("write", lambda *args: self._sync_from_text())
 
-        holder = tk.Frame(card.inner, bg=PANEL)
-        holder.pack(fill="both", expand=True, pady=(10, 0))
+        holder = tk.Frame(side, bg=PANEL)
+        holder.pack(fill="both", expand=True)
         self.q_list = tk.Listbox(
-            holder, height=11, width=26, selectmode="browse", exportselection=False,
+            holder, height=8, width=24, selectmode="browse", exportselection=False,
             activestyle="none", font=self.base_font, bg="#FFFFFF", fg=INK,
             relief="flat", bd=0, highlightthickness=1, highlightbackground=LINE,
             selectbackground="#FFFFFF", selectforeground=INK, takefocus=0)
@@ -2150,41 +2304,86 @@ class App(tk.Tk):
         self.q_list.bind("<space>", self._on_q_key)
         self.q_list.bind("<Return>", self._on_q_key)
 
-        side = tk.Frame(holder, bg=PANEL)
-        side.pack(side=side_start(), fill="both", expand=True, padx=gap(14, 0))
         tk.Label(side, text=T("Chosen questions"), bg=PANEL, fg=INK,
                  anchor=text_anchor(), font=(self.base_font[0], 10, "bold")).pack(
-            fill="x")
-        outer, inner = self._scroll_area(side, 196, 300)
-        outer.pack(fill="both", expand=True, pady=(4, 6))
+            fill="x", pady=(10, 2))
+        outer, inner = self._scroll_area(side, 108, 330)
+        outer.pack(fill="x")
         self.chosen_box = inner
         self.chosen_count = tk.Label(side, text="", bg=PANEL, fg=INK,
                                      anchor=text_anchor(),
                                      font=(self.base_font[0], 10, "bold"))
-        self.chosen_count.pack(fill="x")
+        self.chosen_count.pack(fill="x", pady=(4, 0))
         self.q_error_label = tk.Label(side, text="", bg=PANEL, fg=ERR,
                                       anchor=text_anchor(), justify=text_justify(),
-                                      wraplength=420, font=(self.base_font[0], 9))
-        self.q_error_label.pack(fill="x", pady=(6, 0))
-        tk.Label(side, text=wrap_vis(T("Every question is in the list. A part like 7a "
-                                       "or 9(b) is in the list too."),
-                                     self.base_font[0], 9, 420),
-                 bg=PANEL, fg=MUTED,
-                 anchor=text_anchor(), justify=text_justify(), wraplength=420,
-                 font=(self.base_font[0], 9)).pack(fill="x", pady=(10, 0))
+                                      wraplength=330, font=(self.base_font[0], 9))
+        self.q_error_label.pack(fill="x", pady=(4, 0))
         self.retry_paper_read = PillButton(side, "Retry", self._start_paper_read,
                                            kind="ghost", height=28,
                                            font=(self.base_font[0], 9))
-        self.preview_button = PillButton(side, "Preview Question Paper",
-                                         self._open_preview, kind="primary",
-                                         height=30, font=(self.base_font[0], 9))
-        self.preview_button.pack(anchor=text_anchor(), pady=(10, 0))
         self._status_label(card.inner)
         self._draw_q_list()
         self._show_chosen()
         key = self._paper_key()
         if self.paper_key != key and not self.loading:
             self._start_paper_read()
+        elif self.paper_info is not None and self.paper_key == key:
+            self._preview_paper(self.paper_info.get("path"))
+
+    def _start_paper_fetch(self):
+        """Bring the chosen paper into the cache, then show it in the panel below."""
+        key = self._paper_key()
+        if not all(key):
+            return
+        subject, year, session, paper = key
+        self.fetching_paper = True
+        self._set_status_key("Downloading the paper for the preview ...", (), ACCENT)
+        token = self.token
+
+        def work():
+            try:
+                got = self.engine.fetch_file("qp", subject, paper, session,
+                                             int(year), self.cache, self.avail,
+                                             progress=False)
+                path = got.get("path")
+            except Exception:
+                self._log(traceback.format_exc(), "err")
+                path = None
+            self.events.put(("preview_file", (token, key, path)))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _preview_file_event(self, token, key, path):
+        self.fetching_paper = False
+        if key != self._paper_key():
+            self._sync_wait()
+            return
+        panel = getattr(self, "papers_panel", None)
+        if panel is None or not panel.winfo_exists():
+            # the paper step is gone: carry on with the questions step
+            if self.step == 3 and self.paper_key != self._paper_key():
+                self._start_paper_read()
+            self._sync_wait()
+            return
+        if path is None:
+            panel.show_error("the paper could not be downloaded")
+            self._set_status_key("The paper could not be opened.", (), ERR)
+            return
+        self._refresh_cache_label()
+        self._preview_paper(path, panel)
+
+    def _preview_paper(self, path, panel=None):
+        """Show the paper in the panel beside the list. Nothing opens outside this window."""
+        if panel is None:
+            panel = (getattr(self, "papers_panel", None) if self.step == 2
+                     else getattr(self, "preview_panel", None))
+        if panel is None or not panel.winfo_exists():
+            return
+        if not path or not Path(str(path)).exists():
+            panel.show_error("the paper is not on disk: %s" % path)
+            self._set_status_key("The paper could not be opened.", (), ERR)
+            return
+        panel.show(str(path))
 
     def _scroll_area(self, parent, height, width=200):
         """A small box that scrolls when it holds more rows than fit."""
@@ -2371,57 +2570,136 @@ class App(tk.Tk):
         self._set_status_key("%d questions available.", (len(items),), OK)
         if shown:
             retry.pack_forget()
+        self._preview_paper(info.get("path"))
 
-    def _open_preview(self):
-        """Open the question paper itself, beside the window, so he can pick while reading."""
-        key = self._paper_key()
-        if not all(key):
+    def _preview_from_papers(self):
+        """The button on the paper step: straight to the questions step, paper beside."""
+        if not all(self._paper_key()):
             self._set_status_key("Pick a paper first.", (), WARN)
             return
-        subject, year, session, paper = key
-        if self.paper_info is not None and self.paper_key == key:
-            path = self.paper_info.get("path")
-            if path and Path(path).exists():
-                self._show_preview(path)
-                return
-        self._set_status_key("Downloading the paper for the preview ...", (), ACCENT)
-        token = self.token
+        self.preview_wanted = True
+        if not self._ready(2):
+            self._say_missing(3)
+            return
+        if self.step != 3:
+            self.step = 3
+            self.max_step = max(self.max_step, 3)
+            self._render()
+
+    def _preview_log(self, detail):
+        """Keep what happened on disk, so a failure on his machine can be read later."""
+        try:
+            self.cache.mkdir(parents=True, exist_ok=True)
+            path = self.cache / "preview-errors.log"
+            try:
+                if path.stat().st_size > 200 * 1024:
+                    kept = path.read_text(encoding="utf-8", errors="ignore")[-50000:]
+                    path.write_text(kept, encoding="utf-8")
+            except OSError:
+                pass
+            stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+            thread = "main" if threading.current_thread() is threading.main_thread() \
+                else "worker"
+            with open(path, "a", encoding="utf-8") as handle:
+                handle.write("[%s] [%s]\n%s\n\n"
+                             % (stamp, thread, str(detail).strip()))
+        except Exception:
+            pass
+
+    def _preview_env(self):
+        """One line about this machine, written once when the program opens."""
+        try:
+            import platform
+            try:
+                import pymupdf
+                version = getattr(pymupdf, "__doc__", "") or ""
+                pymupdf_line = "pymupdf ok"
+            except Exception:
+                pymupdf_line = "pymupdf MISSING"
+            self._preview_log("preview start: python %s, tk %s, %s, %s"
+                              % (platform.python_version(), self.tk.call("info",
+                                                                         "patchlevel"),
+                                 pymupdf_line, platform.platform()))
+        except Exception:
+            pass
+
+    def start_preview(self, panel, path, page, zoom):
+        """Draw one page in the background. No Tk call happens in this thread."""
+        self.preview_token += 1
+        token = self.preview_token
+        key = (str(path), int(page), None if zoom is None else round(zoom, 2))
+        room = None
+        if zoom is None:
+            try:
+                room = max(200, panel.canvas.winfo_width() - 20)
+            except Exception:
+                room = 600
 
         def work():
+            data = None
+            error = None
+            count = 0
+            index = int(page)
+            used = float(zoom or 1.0)
             try:
-                got = self.engine.fetch_file("qp", subject, paper, session, int(year),
-                                             self.cache, self.avail, progress=False)
-                path = got.get("path")
-            except Exception:
-                self._log(traceback.format_exc(), "err")
-                path = None
-            self.events.put(("preview", (token, path)))
+                try:
+                    import pymupdf as fitz
+                except ImportError:
+                    import fitz
+                doc = fitz.open(str(path))
+                count = doc.page_count
+                if count < 1:
+                    raise RuntimeError("the file has no pages")
+                index = max(0, min(count - 1, index))
+                if room:
+                    width = doc[index].rect.width or 1
+                    used = max(0.5, min(3.0, round(room / float(width), 2)))
+                pix = doc[index].get_pixmap(matrix=fitz.Matrix(used, used))
+                data = pix.tobytes("png")
+                doc.close()
+            except Exception as exc:
+                error = "%s: %s" % (type(exc).__name__, exc)
+            self.events.put(("preview_page",
+                             (token, panel, index, count, used, data, error, key)))
 
         threading.Thread(target=work, daemon=True).start()
 
-    def _preview_event(self, token, path):
-        if path is None:
+    def _preview_shown(self):
+        """The page is on the canvas: now, and only now, the line can say so."""
+        self._set_status_key("Preview open.", (), OK)
+
+    def _preview_page_event(self, token, panel, index, count, zoom, data, error,
+                            key=None):
+        """On the window's own thread: put the page on the canvas, then say it is there."""
+        if token != self.preview_token:
+            return                          # a newer page was asked for
+        if panel is None or not panel.winfo_exists():
+            return
+        if error or not data:
+            self._preview_log("preview failed: %s" % (error or "no image came back"))
+            panel.show_error(error or "no image came back")
             self._set_status_key("The paper could not be opened.", (), ERR)
             return
-        self._set_status_key("Preview open.", (), OK)
-        self._refresh_cache_label()
-        self._show_preview(path)
+        if not panel.draw(index, count, zoom, data):
+            self._set_status_key("The paper could not be opened.", (), ERR)
+            return
+        if key is not None:
+            entry = (count, round(zoom, 2), data)
+            self.preview_cache[key] = entry
+            self.preview_cache[(key[0], index, round(zoom, 2))] = entry
+            while len(self.preview_cache) > 12:
+                self.preview_cache.pop(next(iter(self.preview_cache)))
+        self._preview_shown()
 
-    def _show_preview(self, path):
-        old = getattr(self, "preview_window", None)
-        if old is not None:
-            try:
-                old.destroy()
-            except Exception:
-                pass
-        title = "%s  %s %s  %s" % (self.subject.get(), self.year.get(),
-                                   self.paper.get(), self.session.get())
+    def _paper_tag(self):
+        """0680_11_s23 - the name the chosen paper must have in the cache."""
+        subject, year, session, paper = self._paper_key()
+        if not all((subject, year, session, paper)):
+            return ""
         try:
-            self.preview_window = PreviewWindow(self, path, title,
-                                                self.base_font[0])
+            return str(self.engine.paper_tag(subject, paper, session, int(year)))
         except Exception:
-            self.preview_window = None
-            self._failed_event(traceback.format_exc())
+            return ""
 
     # ------------------------------------------------------------ 5 answers
     def _step_answers(self):
@@ -2612,8 +2890,18 @@ class App(tk.Tk):
 
     def _failed_event(self, detail):
         self.busy = False
-        self.generate_button.set_state(True)
-        self.progress.stop()
+        button = getattr(self, "generate_button", None)
+        if button is not None:
+            try:
+                button.set_state(True)
+            except Exception:
+                pass
+        bar = getattr(self, "progress", None)
+        if bar is not None:
+            try:
+                bar.stop()
+            except Exception:
+                pass
         self.result = None
         self._show_result()
         detail = str(detail or "").strip()
@@ -2675,28 +2963,42 @@ class App(tk.Tk):
         try:
             while True:
                 event = self.events.get_nowait()
-                kind = event[0]
-                if kind == "log":
-                    self._append_log(event[1], event[2] if len(event) > 2 else None)
-                elif kind == "years":
-                    self._years_event(*event[1])
-                elif kind == "papers":
-                    self._papers_event(*event[1])
-                elif kind == "paper":
-                    self._paper_event(*event[1])
-                elif kind == "built":
-                    self._built_event(*event[1])
-                elif kind == "preview":
-                    self._preview_event(*event[1])
-                elif kind == "failed":
-                    self._failed_event(event[1])
-                elif kind == "progress":
-                    bar = getattr(self, "progress", None)
-                    if bar is not None and bar.winfo_exists():
-                        bar.set(event[1])
+                try:
+                    self._dispatch(event)
+                except Exception:
+                    self._preview_log(traceback.format_exc())
+                    self._set_status_key("Stopped with an error - the details are below.",
+                                         (), ERR)
+                    self._append_log(traceback.format_exc() + "\n", "err")
         except queue.Empty:
             pass
         self.after(120, self._drain)
+
+    def _dispatch(self, event):
+        """One event from a worker thread, on the window's own thread."""
+        kind = event[0]
+        if kind == "log":
+            self._append_log(event[1], event[2] if len(event) > 2 else None)
+        elif kind == "years":
+            self._years_event(*event[1])
+        elif kind == "papers":
+            self._papers_event(*event[1])
+        elif kind == "paper":
+            self._paper_event(*event[1])
+        elif kind == "built":
+            self._built_event(*event[1])
+        elif kind == "preview":
+            self._preview_event(*event[1])
+        elif kind == "preview_page":
+            self._preview_page_event(*event[1])
+        elif kind == "preview_file":
+            self._preview_file_event(*event[1])
+        elif kind == "failed":
+            self._failed_event(event[1])
+        elif kind == "progress":
+            bar = getattr(self, "progress", None)
+            if bar is not None and bar.winfo_exists():
+                bar.set(event[1])
 
 
 AR.update({
@@ -2749,222 +3051,199 @@ def main():
     return 0
 
 
-if __name__ == "__main__":
-    sys.exit(main())
+class PreviewPanel(tk.Frame):
+    """The question paper itself, inside the questions step: no separate window.
 
-class PreviewWindow(tk.Toplevel):
-    """The paper itself: scroll it, zoom it, and read it beside the question list."""
+    The page is drawn by a worker thread and handed back as PNG bytes; this panel
+    only turns those bytes into a picture on its own canvas, on the main thread.
+    """
 
     ZOOMS = (0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0)
-    CACHE_SIZE = 8
 
-    def __init__(self, parent, path, title, family):
-        super().__init__(parent)
-        self.path = str(path)
+    def __init__(self, parent, app, family):
+        super().__init__(parent, bg=PANEL, highlightthickness=1,
+                         highlightbackground=LINE)
+        self.app = app
         self.family = family
+        self.path = None
         self.page = 0
+        self.pages = 0
         self.zoom = 1.0
-        self.cache = {}
         self.photo = None
-        self.doc = None
-        self.fitz = None
-        try:
-            try:
-                import pymupdf as fitz       # PyMuPDF, the one the engine already uses
-            except ImportError:
-                import fitz
-            self.fitz = fitz
-            self.doc = fitz.open(self.path)
-        except Exception:
-            self.doc = None
-        self.title(title)
-        self._auto_fit = True
-        width, height = 660, 620
-        try:
-            x = max(0, (self.winfo_screenwidth() - width) // 2)
-            y = max(0, (self.winfo_screenheight() - height) // 2 - 20)
-        except Exception:
-            x, y = 120, 80
-        self.geometry("%dx%d+%d+%d" % (width, height, x, y))
-        self.minsize(520, 400)
-        self.configure(bg=BG)
-        try:
-            self.transient(parent)
-        except Exception:
-            pass
+        self.fit = True
         self._build()
-        self.after(80, self._render)
-        self.bind("<Escape>", lambda event: self.destroy())
-        self.bind("<Prior>", lambda event: self._go(-1))
-        self.bind("<Next>", lambda event: self._go(1))
 
     # ---------------- shell
     def _build(self):
-        bar = tk.Frame(self, bg=PANEL, height=46)
+        bar = tk.Frame(self, bg="#F7F9FB")
         bar.pack(fill="x")
-        bar.pack_propagate(False)
-        self.prev_button = PillButton(bar, "<", lambda: self._go(-1), kind="ghost",
-                                      height=26, pad_x=10,
-                                      font=(self.family, 10, "bold"), translate=False)
-        self.prev_button.pack(side=side_start(), padx=gap(12, 4), pady=9)
-        self.next_button = PillButton(bar, ">", lambda: self._go(1), kind="ghost",
-                                      height=26, pad_x=10,
-                                      font=(self.family, 10, "bold"), translate=False)
-        self.next_button.pack(side=side_start(), padx=gap(0, 10), pady=9)
-        self.page_label = tk.Label(bar, text="", bg=PANEL, fg=INK,
+        self.prev_button = PillButton(bar, "<", lambda: self.turn(-1), kind="ghost",
+                                      height=24, pad_x=9,
+                                      font=(self.family, 9, "bold"), translate=False)
+        self.prev_button.pack(side=side_start(), padx=gap(8, 3), pady=5)
+        self.next_button = PillButton(bar, ">", lambda: self.turn(1), kind="ghost",
+                                      height=24, pad_x=9,
+                                      font=(self.family, 9, "bold"), translate=False)
+        self.next_button.pack(side=side_start(), padx=gap(0, 8), pady=5)
+        self.page_label = tk.Label(bar, text="", bg="#F7F9FB", fg=INK,
                                    font=(self.family, 9))
         self.page_label.pack(side=side_start())
-        self.close_button = PillButton(bar, "Close", self.destroy, kind="ghost",
-                                       height=26, pad_x=14,
-                                       font=(self.family, 9))
-        self.close_button.pack(side=side_end(), padx=gap(0, 12), pady=9)
-        self.zoom_button = PillButton(bar, "+", lambda: self._zoom(1), kind="ghost",
-                                      height=26, pad_x=11,
-                                      font=(self.family, 11, "bold"), translate=False)
-        self.zoom_button.pack(side=side_end(), padx=gap(0, 4), pady=9)
-        self.zoom_label = tk.Label(bar, text="100%", bg=PANEL, fg=INK, width=5,
-                                   font=(self.family, 9))
+        self.fit_button = PillButton(bar, "Fit width", self.fit_width, kind="ghost",
+                                     height=24, pad_x=9, font=(self.family, 8))
+        self.fit_button.pack(side=side_end(), padx=gap(0, 8), pady=5)
+        self.zoom_button = PillButton(bar, "+", lambda: self.zoom_by(1), kind="ghost",
+                                      height=24, pad_x=9,
+                                      font=(self.family, 10, "bold"), translate=False)
+        self.zoom_button.pack(side=side_end(), padx=gap(0, 3), pady=5)
+        self.zoom_label = tk.Label(bar, text="100%", bg="#F7F9FB", fg=INK, width=5,
+                                   font=(self.family, 8))
         self.zoom_label.pack(side=side_end())
-        self.zoom_out_button = PillButton(bar, "-", lambda: self._zoom(-1),
-                                          kind="ghost", height=26, pad_x=11,
-                                          font=(self.family, 11, "bold"),
+        self.zoom_out_button = PillButton(bar, "-", lambda: self.zoom_by(-1),
+                                          kind="ghost", height=24, pad_x=9,
+                                          font=(self.family, 10, "bold"),
                                           translate=False)
-        self.zoom_out_button.pack(side=side_end(), padx=gap(0, 0), pady=9)
-        self.fit_button = PillButton(bar, "Fit width", self._fit_width, kind="ghost",
-                                     height=26, pad_x=12, font=(self.family, 9))
-        self.fit_button.pack(side=side_end(), padx=gap(0, 10), pady=9)
+        self.zoom_out_button.pack(side=side_end(), pady=5)
 
-        body = tk.Frame(self, bg=BG)
-        body.pack(fill="both", expand=True, padx=10, pady=8)
+        body = tk.Frame(self, bg="#8D97A3")
+        body.pack(fill="both", expand=True)
         body.rowconfigure(1, weight=1)
         body.columnconfigure(1, weight=1)
-        self.hr = tk.Canvas(body, height=18, bg="#EDF1F5", highlightthickness=0)
+        self.hr = tk.Canvas(body, height=16, bg="#EDF1F5", highlightthickness=0)
         self.hr.grid(row=0, column=1, sticky="ew")
-        self.vr = tk.Canvas(body, width=18, bg="#EDF1F5", highlightthickness=0)
+        self.vr = tk.Canvas(body, width=16, bg="#EDF1F5", highlightthickness=0)
         self.vr.grid(row=1, column=0, sticky="ns")
-        corner = tk.Canvas(body, width=18, height=18, bg="#E3E9EF",
+        corner = tk.Canvas(body, width=16, height=16, bg="#E3E9EF",
                            highlightthickness=0)
         corner.grid(row=0, column=0)
         self.canvas = tk.Canvas(body, bg="#8D97A3", highlightthickness=0, bd=0,
                                 xscrollincrement=20, yscrollincrement=20)
         self.canvas.grid(row=1, column=1, sticky="nsew")
-        vbar = ttk.Scrollbar(body, orient="vertical", command=self.canvas.yview)
-        vbar.grid(row=1, column=2, sticky="ns")
-        hbar = ttk.Scrollbar(body, orient="horizontal", command=self.canvas.xview)
-        hbar.grid(row=2, column=1, sticky="ew")
-        self.vbar = vbar
+        self.vbar = ttk.Scrollbar(body, orient="vertical", command=self.canvas.yview)
+        self.vbar.grid(row=1, column=2, sticky="ns")
+        self.hbar = ttk.Scrollbar(body, orient="horizontal",
+                                  command=self.canvas.xview)
+        self.hbar.grid(row=2, column=1, sticky="ew")
         self.canvas.configure(yscrollcommand=self._yscroll,
-                              xscrollcommand=self._on_xscroll)
-        self.hbar = hbar
-        self.message = tk.Label(self, text="", bg=BG, fg=ERR,
-                                font=(self.family, 9), anchor="w", justify="left")
-        self.message.pack(fill="x", padx=12, pady=(0, 6))
+                              xscrollcommand=self._xscroll)
+        self.canvas.bind("<MouseWheel>", self._wheel)
+        self.canvas.bind("<Button-4>",
+                         lambda event: self.canvas.yview_scroll(-1, "units"))
+        self.canvas.bind("<Button-5>",
+                         lambda event: self.canvas.yview_scroll(1, "units"))
 
-    def _on_xscroll(self, first, last):
-        self.hbar.set(first, last)
-        self._draw_rulers()
+        self.message = tk.Label(self, text="", bg=PANEL, fg=MUTED,
+                                anchor=text_anchor(), justify=text_justify(),
+                                wraplength=420, font=(self.family, 9))
+        self.message.pack(fill="x", padx=8, pady=(4, 0))
+        self.detail = tk.Label(self, text="", bg=PANEL, fg=ERR, anchor="w",
+                               justify="left", wraplength=420,
+                               font=(self.family, 8))
+        self.open_button = PillButton(self, "Open it in the reader",
+                                      self._open_reader, kind="ghost", height=26,
+                                      font=(self.family, 9))
+        self._idle()
 
-    def _on_yscroll(self, first, last):
-        self._draw_rulers()
+    def _idle(self):
+        self.message.configure(text="", fg=MUTED)
+        self.detail.pack_forget()
+        self.open_button.pack_forget()
 
-    # ---------------- pages and zoom
-    def _count(self):
-        return self.doc.page_count if self.doc is not None else 0
+    def _wheel(self, event):
+        step = -1 if getattr(event, "delta", 0) > 0 else 1
+        self.canvas.yview_scroll(step, "units")
 
-    def _go(self, step):
-        if self.doc is None:
+    # ---------------- pages
+    def show(self, path):
+        path = str(path)
+        if path != self.path:
+            self.path = path
+            self.page = 0
+            self.pages = 0
+            self.fit = True
+        self._request()
+
+    def turn(self, step):
+        if not self.pages:
             return
-        page = max(0, min(self._count() - 1, self.page + step))
+        page = max(0, min(self.pages - 1, self.page + step))
         if page != self.page:
             self.page = page
-            self._render()
+            self._request()
 
-    def _zoom(self, direction):
+    def zoom_by(self, direction):
+        if not self.path:
+            return
         index = self.ZOOMS.index(min(self.ZOOMS, key=lambda z: abs(z - self.zoom)))
         index = max(0, min(len(self.ZOOMS) - 1, index + direction))
         if self.ZOOMS[index] != self.zoom:
             self.zoom = self.ZOOMS[index]
-            self._render()
+            self.fit = False
+            self._request()
 
-    def _fit_width(self):
-        if self.doc is None:
+    def fit_width(self):
+        if not self.path:
             return
-        try:
-            page = self.doc[self.page]
-            width = page.rect.width or 1
-        except Exception:
-            return
-        room = max(200, self.canvas.winfo_width() - 24)
-        target = room / float(width)
-        self.zoom = max(self.ZOOMS[0], min(self.ZOOMS[-1], round(target, 2)))
-        self._render()
+        self.fit = True
+        self._request()
 
-    # ---------------- drawing
-    def _render(self):
-        if self.doc is None:
-            self.message.configure(text="PyMuPDF is missing, so the page cannot be "
-                                        "shown. Install it once with: python -m pip "
-                                        "install pymupdf")
+    def _request(self):
+        if not self.path:
             return
-        if getattr(self, "_auto_fit", False) and self.canvas.winfo_width() > 80:
-            self._auto_fit = False
-            try:
-                width = self.doc[self.page].rect.width or 1
-                room = max(200, self.canvas.winfo_width() - 24)
-                self.zoom = max(self.ZOOMS[0],
-                                min(self.ZOOMS[-1], round(room / float(width), 2)))
-            except Exception:
-                pass
-        zoom = round(self.zoom, 2)
-        key = (self.page, zoom)
-        self.zoom_label.configure(text="%d%%" % int(round(zoom * 100)))
-        self.page_label.configure(text="%d / %d" % (self.page + 1, self._count()))
-        cached = self.cache.get(key)
+        key = (self.path, self.page, None if self.fit else round(self.zoom, 2))
+        cached = self.app.preview_cache.get(key)
         if cached is not None:
-            self._show(cached)
+            pages, zoom, data = cached
+            if self.draw(self.page, pages, zoom, data):
+                self.app._preview_shown()
             return
+        self._idle()
+        self.message.configure(text=T("Drawing the page ..."), fg=MUTED)
         self.canvas.delete("page")
-        self.canvas.create_text(max(40, self.canvas.winfo_width() / 2.0),
-                                max(40, self.canvas.winfo_height() / 2.0),
-                                text="...", fill="#FFFFFF",
-                                font=(self.family, 16), tags="page")
-        index, path = self.page, self.path
+        self.canvas.create_text(max(60, self.canvas.winfo_width() / 2.0),
+                                max(60, self.canvas.winfo_height() / 2.0),
+                                text="...", fill="#FFFFFF", font=(self.family, 16),
+                                tags="page")
+        self.app.start_preview(self, self.path, self.page,
+                               None if self.fit else self.zoom)
 
-        def work():
-            try:
-                doc = self.fitz.open(path)
-                page = doc[index]
-                pix = page.get_pixmap(matrix=self.fitz.Matrix(zoom, zoom))
-                data = pix.tobytes("png")
-                doc.close()
-            except Exception:
-                data = None
-            self.after(0, lambda: self._show_data(key, data))
-
-        threading.Thread(target=work, daemon=True).start()
-
-    def _show_data(self, key, data):
-        if data is None:
-            self.message.configure(text="This page could not be drawn.")
-            return
+    def draw(self, page, pages, zoom, data):
+        """Put the page on the canvas. True only when it is really there."""
         try:
             photo = tk.PhotoImage(data=base64.b64encode(data).decode("ascii"))
-        except Exception:
-            self.message.configure(text="This page could not be drawn.")
-            return
-        self.cache[key] = photo
-        while len(self.cache) > self.CACHE_SIZE:
-            self.cache.pop(next(iter(self.cache)))
-        self.message.configure(text="")
-        self._show(photo)
-
-    def _show(self, photo):
+        except Exception as exc:
+            self.show_error("the page could not be drawn: %s" % exc)
+            return False
+        self.page = int(page)
+        self.pages = int(pages or self.pages)
+        self.zoom = float(zoom or self.zoom)
         self.photo = photo
         self.canvas.delete("page")
         self.canvas.create_image(0, 0, image=photo, anchor="nw", tags="page")
         self.canvas.configure(scrollregion=(0, 0, photo.width(), photo.height()))
         self.canvas.yview_moveto(0)
         self.canvas.xview_moveto(0)
+        self.page_label.configure(text="%d / %d" % (self.page + 1, self.pages))
+        self.zoom_label.configure(text="%d%%" % int(round(self.zoom * 100)))
+        self._idle()
+        self._draw_rulers()
+        return True
+
+    def show_error(self, detail):
+        text = str(detail or "").strip().splitlines()
+        last = text[-1] if text else ""
+        self.canvas.delete("page")
+        self.message.configure(text=T("I could not show the paper."), fg=ERR)
+        self.detail.configure(text=last[:300])
+        self.detail.pack(fill="x", padx=8, pady=(2, 0))
+        if self.path and Path(self.path).exists():
+            self.open_button.pack(anchor=text_anchor(), padx=8, pady=(6, 6))
+
+    def _open_reader(self):
+        if self.path:
+            open_externally(self.path)
+
+    def _xscroll(self, first, last):
+        self.hbar.set(first, last)
         self._draw_rulers()
 
     def _yscroll(self, first, last):
@@ -2980,26 +3259,30 @@ class PreviewWindow(tk.Toplevel):
         per_cm = 72.0 / 2.54 * max(0.1, self.zoom)
         self.hr.delete("all")
         self.vr.delete("all")
-        for name, length, origin, horizontal in (("h", width, x0, True),
-                                                 ("v", height, y0, False)):
+        for horizontal, length, origin in ((True, width, x0), (False, height, y0)):
             canvas = self.hr if horizontal else self.vr
-            step = per_cm / 2.0                     # half a centimetre
+            step = per_cm / 2.0
             position = int(origin // step) * step
             while position < origin + length:
                 screen = position - origin
                 major = abs((position / per_cm) - round(position / per_cm)) < 0.02
                 if horizontal:
-                    canvas.create_line(screen, 18, screen, 6 if major else 12,
+                    canvas.create_line(screen, 16, screen, 5 if major else 10,
                                        fill="#7A8794")
                 else:
-                    canvas.create_line(18, screen, 6 if major else 12, screen,
+                    canvas.create_line(16, screen, 5 if major else 10, screen,
                                        fill="#7A8794")
                 if major:
                     label = "%d" % round(position / per_cm)
                     if horizontal:
-                        canvas.create_text(screen + 2, 2, text=label, anchor="nw",
+                        canvas.create_text(screen + 2, 1, text=label, anchor="nw",
                                            fill="#5C6874", font=(self.family, 7))
                     else:
                         canvas.create_text(1, screen + 2, text=label, anchor="nw",
                                            fill="#5C6874", font=(self.family, 7))
                 position += step
+
+
+
+if __name__ == "__main__":
+    sys.exit(main())
