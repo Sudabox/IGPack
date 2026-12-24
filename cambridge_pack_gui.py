@@ -1477,6 +1477,10 @@ class TileScroll(tk.Frame):
         self.canvas.bind("<Enter>", lambda event: self.canvas.focus_set())
 
     def add(self, tile):
+        try:
+            tile._base_h = int(tile.cget("height"))
+        except Exception:
+            tile._base_h = 70
         self.tiles.append(tile)
         return tile
 
@@ -1488,15 +1492,31 @@ class TileScroll(tk.Frame):
 
     def layout(self, tries=0):
         width = self.canvas.winfo_width()
-        if width < 80:
-            if tries < 6:                 # the canvas has no width yet
+        height = self.canvas.winfo_height()
+        if width < 80 or height < 60:
+            if tries < 6:                 # the canvas has no size yet
                 self.after(60, lambda: self.layout(tries + 1))
             return
         usable = max(1, width - 2 * self.pad)
         columns = max(1, int(usable // (self.tile_width + self.pad)))
+        rows = max(1, (len(self.tiles) + columns - 1) // columns)
+        natural = max([getattr(tile, "_base_h", 70) for tile in self.tiles] or [70])
+        # the cards grow to fill the panel, but never past 1.6x their design height
+        room = height - 2 * self.pad - rows * self.pad
+        row_h = natural
+        if room > rows * natural:
+            row_h = int(min(natural * 1.6, room // rows))
+        top = 0
+        block = rows * row_h + rows * self.pad
+        if block < height - 2 * self.pad:
+            top = (height - 2 * self.pad - block) // 2   # few cards: sit in the middle
+        self.inner.rowconfigure(0, minsize=top)
         for index, tile in enumerate(self.tiles):
-            tile.grid(row=index // columns, column=index % columns,
+            tile.configure(height=row_h)
+            tile.grid(row=index // columns + 1, column=index % columns,
                       padx=self.pad // 2, pady=self.pad // 2, sticky="nsew")
+        for row in range(rows):
+            self.inner.rowconfigure(row + 1, minsize=row_h + self.pad, weight=0)
         for column in range(columns):
             self.inner.columnconfigure(column, weight=1, uniform="tile")
         self.canvas.itemconfigure(self.window, width=width)
@@ -2431,10 +2451,18 @@ class App(tk.Tk):
         grid = tk.Frame(card.inner, bg=PANEL)
         grid.pack(fill="both", expand=True)
         # the session cards come first: three of them, always in view
+        grid.columnconfigure(0, weight=1)
         tk.Label(grid, text=T("Session"), bg=PANEL, fg=INK, anchor=text_anchor(),
-                 font=(self.base_font[0], 10, "bold")).pack(fill="x")
+                 font=(self.base_font[0], 10, "bold")).grid(row=0, column=0,
+                                                            sticky="ew")
         sessions_box = tk.Frame(grid, bg=PANEL)
-        sessions_box.pack(fill="x", pady=(4, 0))
+        sessions_box.grid(row=1, column=0, sticky="nsew", pady=(4, 0))
+        grid.rowconfigure(1, weight=1, minsize=116)   # a short window keeps them
+        sessions_box.columnconfigure(0, weight=1)
+        sessions_box.columnconfigure(1, weight=1)
+        sessions_box.columnconfigure(2, weight=1)
+        sessions_box.rowconfigure(0, weight=1)     # a few cards sit in the middle
+        sessions_box.rowconfigure(2, weight=1)
         self.session_codes = ["M/J", "O/N", "F/M"]
         self.session_tiles = {}
         for code in self.session_codes:
@@ -2443,9 +2471,12 @@ class App(tk.Tk):
                               min_width=240, font=(self.base_font[0], 12))
             self.session_tiles[code] = tile
         tk.Label(grid, text=T("Year"), bg=PANEL, fg=INK, anchor=text_anchor(),
-                 font=(self.base_font[0], 10, "bold")).pack(fill="x", pady=(12, 0))
+                 font=(self.base_font[0], 10, "bold")).grid(row=2, column=0,
+                                                            sticky="ew",
+                                                            pady=(12, 0))
         self.years_scroll = TileScroll(grid, tile_width=190)
-        self.years_scroll.pack(fill="both", expand=True, pady=(4, 0))
+        self.years_scroll.grid(row=3, column=0, sticky="nsew", pady=(4, 0))
+        grid.rowconfigure(3, weight=2)
         years_box = self.years_scroll.inner
         if not self.years:
             self.years = [str(year) for year in range(time.localtime().tm_year,
@@ -2458,15 +2489,29 @@ class App(tk.Tk):
             self.year_tiles[year] = tile
         tk.Label(grid, text=T("A card that was grey was tried and had no exam."),
                  bg=PANEL, fg=MUTED, anchor=text_anchor(), justify=text_justify(),
-                 wraplength=520, font=(self.base_font[0], 9)).pack(fill="x",
-                                                                  pady=(8, 0))
+                 wraplength=520, font=(self.base_font[0], 9)).grid(row=4, column=0,
+                                                                   sticky="ew",
+                                                                   pady=(8, 0))
 
         for tile in self.year_tiles.values():
             self.years_scroll.add(tile)
 
         def lay_out(event=None):
             self.years_scroll.layout()
-            reflow(sessions_box, list(self.session_tiles.values()), 260)
+            reflow_sessions()
+
+        def reflow_sessions():
+            width = sessions_box.winfo_width()
+            if width < 80:
+                return
+            height = 104 if width > 760 else 82   # a narrow window keeps all three
+            for index, tile in enumerate(self.session_tiles.values()):
+                if int(tile.cget("height")) != height:
+                    tile.configure(height=height)
+                    tile._base_h = height
+                tile.grid(row=1, column=index, padx=4, pady=4, sticky="ew")
+            for column in range(3):
+                sessions_box.columnconfigure(column, weight=1)
 
         grid.bind("<Configure>", lay_out)
         years_box.bind("<Configure>", lambda event: lay_out())
