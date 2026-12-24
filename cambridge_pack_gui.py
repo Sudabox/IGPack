@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Cambridge Question Pack - a window on top of the v6.9 script.
+PastPack - a window on top of the v6.9 Cambridge pack script.
 
 The pack engine (cambridge_question_pack*.py, v6.9) is used exactly as it is:
 this file only replaces its text menus with tabs, check boxes and one button.
@@ -25,7 +25,8 @@ import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import filedialog, messagebox, ttk
 
-APP_TITLE = "Cambridge Question Pack"
+APP_TITLE = "PastPack"
+APP_VERSION = "1.0"
 HERE = Path(__file__).resolve().parent
 SETTINGS_NAME = "cambridge_pack_ui.json"
 
@@ -35,7 +36,7 @@ RTL = False
 
 AR = {
     # window / brand
-    "Question Pack": "حزمة الأسئلة",
+    "Cambridge past papers": "أوراق كامبريدج السابقة",
     "عربي": "عربي",
 
     # tabs
@@ -870,7 +871,7 @@ class App(tk.Tk):
         self.open_when_done = tk.BooleanVar(value=True)
         self.outdir = tk.StringVar(value=str(HERE))
 
-        self.title("%s  -  v%s" % (APP_TITLE, getattr(engine, "VERSION", "?")))
+        self.title("%s  -  v%s" % (APP_TITLE, APP_VERSION))
         self.geometry("1020x700")
         self.minsize(1020, 700)
         self.resizable(False, False)
@@ -908,19 +909,19 @@ class App(tk.Tk):
         brand.pack_propagate(False)
         logo = tk.Canvas(brand, width=24, height=24, bg=SIDEBAR, highlightthickness=0)
         if RTL:
-            logo.place(x=184 - 16, y=28, anchor="ne")
+            logo.place(x=184 - 16, y=22, anchor="ne")
         else:
-            logo.place(x=16, y=28)
+            logo.place(x=16, y=22)
         draw_icon(logo, "book", "#FFFFFF", 24, 1.7)
-        for text, colour, size, weight, top in (("Cambridge", "#FFFFFF", 11, "bold", 20),
-                                                (T("Question Pack"), SIDE_TEXT, 9,
-                                                 "normal", 42)):
+        for text, colour, size, weight, top, left in (
+                ("PastPack", "#FFFFFF", 11, "bold", 16, 50),
+                (T("Cambridge past papers"), SIDE_TEXT, 8, "normal", 48, 16)):
             label = tk.Label(brand, text=text, bg=SIDEBAR, fg=colour,
                              font=(self.base_font[0], size, weight))
             if RTL:
-                label.place(x=184 - 50, y=top, anchor="ne")
+                label.place(x=184 - left, y=top, anchor="ne")
             else:
-                label.place(x=50, y=top)
+                label.place(x=left, y=top)
 
         tk.Frame(side, bg=SIDE_LINE, height=1).pack(fill="x", padx=14, pady=(0, 10))
 
@@ -961,7 +962,7 @@ class App(tk.Tk):
             corner.place(x=22, y=18, anchor="nw")
         else:
             corner.place(relx=1.0, x=-22, y=18, anchor="ne")
-        tk.Label(corner, text="v%s" % getattr(self.engine, "VERSION", "?"), bg=PANEL,
+        tk.Label(corner, text="v%s" % APP_VERSION, bg=PANEL,
                  fg=MUTED, font=(self.base_font[0], 9)).pack(side=side_end())
         self.language_button = PillButton(
             corner, "English" if RTL else "عربي", self.toggle_language,

@@ -137,20 +137,29 @@ else {
 # ---------------------------------------------------------------------
 # 3) ملفات البرنامج — بتتنزّل مرة واحدة بس
 # ---------------------------------------------------------------------
-function Get-RepoFile($name) {
+function Get-RepoFile($name, [switch]$Refresh) {
     $dest = Join-Path $Work $name
-    if (Test-Path -LiteralPath $dest) { return }
+    if ((Test-Path -LiteralPath $dest) -and -not $Refresh) { return }
+    $tmp = "$dest.new"
     Write-Host -NoNewline "بنزّل $name ... "
     try {
-        Invoke-WebRequest -Uri "$RepoRaw/$name" -OutFile $dest -UseBasicParsing -ErrorAction Stop
+        Invoke-WebRequest -Uri "$RepoRaw/$name" -OutFile $tmp -UseBasicParsing -ErrorAction Stop
+        Move-Item -LiteralPath $tmp -Destination $dest -Force
+        Write-Host "تم." -ForegroundColor Green
     }
     catch {
-        Stop-WithMessage "تنزيل $name فشل: $($_.Exception.Message)"
+        if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+        if (Test-Path -LiteralPath $dest) {
+            Write-Host "مش قادر أحدّثه (النت؟) — هستخدم النسخة الموجودة." -ForegroundColor Yellow
+        }
+        else {
+            Stop-WithMessage "تنزيل $name فشل: $($_.Exception.Message)"
+        }
     }
-    Write-Host "تم." -ForegroundColor Green
 }
 
-Get-RepoFile $GuiFile
+# الواجهة بتتحدّث كل مرة (ملف صغير) — المحرّك والـbat مش بيتغطّوا لو موجودين
+Get-RepoFile $GuiFile -Refresh
 Get-RepoFile $BatFile
 
 # السكربت الأصلي v6.9 — لو فيه نسخة موجودة أصلاً (بأي اسم فيه رقم نسخة)
