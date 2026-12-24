@@ -24,6 +24,8 @@ import sys
 import threading
 import time
 import traceback
+import random
+import zipfile
 from pathlib import Path
 
 import tkinter as tk
@@ -31,7 +33,7 @@ import tkinter.font as tkfont
 from tkinter import filedialog, messagebox, ttk
 
 APP_TITLE = "PastPack"
-APP_VERSION = "1.5"
+APP_VERSION = "1.6"
 
 
 def utf8_streams():
@@ -559,25 +561,40 @@ def save_language(code):
         return False
 
 # ---------------------------------------------------------------- colours
-BG        = "#F4F6F9"     # page background
+BG        = "#E9EFF3"     # page background
 PANEL     = "#FFFFFF"     # cards
-INK       = "#1B2430"     # body text
-MUTED     = "#66717E"     # secondary text
-ACCENT    = "#0F6CBD"     # the one accent colour (WinUtil blue)
-ACCENT_DK = "#0B5591"
-LINE      = "#E3E7ED"     # hairlines and card borders
+INK       = "#102A3C"     # body text
+MUTED     = "#5B7284"     # secondary text
+ACCENT    = "#0E7C7B"     # the one accent colour (teal)
+ACCENT_DK = "#0A5F5E"
+ACCENT_SOFT = "#E2F2F1"
+GOLD      = "#B98A1D"
+LINE      = "#D3DEE6"     # hairlines and card borders
 HEADER    = "#1B2430"     # sidebar
-SIDEBAR   = "#1B2430"
+SIDEBAR   = "#0F2A3D"
 SIDE_HOVER = "#27323F"
 SIDE_TEXT = "#B7C2CE"
 SIDE_LINE = "#2B3644"
 TAB_IDLE  = "#E9EDF2"
 TAB_HOVER = "#DDE3EA"
-OK        = "#0F7B0F"
-WARN      = "#8A5A00"
-ERR       = "#B3261E"
-GO        = "#0F7B2E"
-GO_DK     = "#0B5C22"
+OK        = "#177245"
+WARN      = "#B98A1D"
+ERR       = "#A6192E"
+GO        = "#0F2A3D"
+GO_DK     = "#0A1E2B"
+
+
+def shade(colour, factor):
+    """A darker or lighter version of a #rrggbb colour."""
+    try:
+        colour = colour.lstrip("#")
+        red, green, blue = (int(colour[i:i + 2], 16) for i in (0, 2, 4))
+        red = max(0, min(255, int(red * factor)))
+        green = max(0, min(255, int(green * factor)))
+        blue = max(0, min(255, int(blue * factor)))
+        return "#%02X%02X%02X" % (red, green, blue)
+    except Exception:
+        return colour
 
 
 def pick_font(root, wanted, fallback):
@@ -851,8 +868,8 @@ class PillButton(tk.Canvas):
 
     KINDS = {"primary": (ACCENT, ACCENT_DK, "#FFFFFF"),
              "go": (GO, GO_DK, "#FFFFFF"),
-             "ghost": ("#EDF0F4", "#DFE5EC", INK),
-             "quiet": ("#FFFFFF", "#F1F4F7", INK)}
+             "ghost": ("#EEF3F6", "#E1E9EF", INK),
+             "quiet": ("#FFFFFF", "#F1F5F8", INK)}
 
     def __init__(self, parent, text, command=None, kind="ghost", height=30,
                  pad_x=14, font=None, radius=7, min_width=0, translate=True):
@@ -868,7 +885,8 @@ class PillButton(tk.Canvas):
         self.bind("<Configure>", lambda event: self._paint(False))
         self.bind("<Enter>", lambda event: self._paint(self._enabled))
         self.bind("<Leave>", lambda event: self._paint(False))
-        self.bind("<Button-1>", self._click)
+        self.bind("<Button-1>", self._press)
+        self.bind("<ButtonRelease-1>", self._release)
 
     def set_state(self, enabled):
         self._enabled = bool(enabled)
@@ -882,6 +900,24 @@ class PillButton(tk.Canvas):
     def set_text(self, text):
         self.text = text
         self._paint(False)
+
+    def _press(self, _event=None):
+        """The button sinks a little under the finger, then does its work."""
+        if not self._enabled:
+            return
+        self._pressed = True
+        self.delete("all")
+        width = max(self.winfo_width(), self.winfo_reqwidth())
+        height = max(self.winfo_height(), self.winfo_reqheight())
+        rounded_rect(self, 0.5, 1.5, width - 0.5, height + 0.5, self.radius,
+                     shade(self.hover, 0.92))
+        self.create_text(width / 2.0, height / 2.0 + 1, text=self.text,
+                         fill=self.fore, font=self._font)
+
+    def _release(self, _event=None):
+        self._pressed = False
+        self._paint(True)
+        self._click()
 
     def _click(self, _event=None):
         if self._enabled and self.command:
@@ -1127,6 +1163,80 @@ AR.update({
         "كل سؤال في القايمة، وأجزاء زي 7a أو 9(b) موجودة كمان.",
 })
 
+AR.update({
+    "Full screen": "شاشة كاملة",
+})
+
+AR.update({
+    "Year and session": "السنة والجلسة",
+    "Both lists are ready at once. Only the pair he picks is checked.":
+        "القايمتين جاهزين على طول. التوليفة اللي يختارها بس هي اللي بتتفحص.",
+    "Year": "السنة",
+    "Session": "الجلسة",
+    "Pick the paper.": "اختار الورقة.",
+    "Pick the year and the session. Only that one is checked.":
+        "اختار السنة والجلسة. اللي تختاره بس هو اللي بيتفحص.",
+    "A combination that is not available says so, and nothing else happens.":
+        "التوليفة اللي مش متاحة بتقول إنها مش متاحة، ومفيش حاجة تانية بتحصل.",
+    "Check again": "اتأكد تاني",
+    "Checking %s %s ...": "بيفحص %s %s ...",
+    "Checking that year and session on the sites ...":
+        "بيفحص السنة والجلسة دي على المواقع ...",
+    "%s %s is not available. Pick another one.": "%s %s مش متاحة. اختار غيرها.",
+    "%d papers in %s %s.": "%s ورقة في %s %s.",
+    "Pick a session.": "اختار جلسة.",
+    "Year %s is on the sites. Pick a session.":
+        "سنة %s موجودة على المواقع. اختار الجلسة.",
+    "Pick a session and it will be checked.":
+        "اختار الجلسة وهتتفحص.",
+    "The sites did not answer. Check the internet, then press Check again.":
+        "المواقع مردتش. اتأكد من الإنترنت واضغط اتأكد تاني.",
+})
+
+AR.update({
+    "Checking the past-paper sites. The first check takes about ten seconds.":
+        "بيفحص مواقع الأوراق. أول فحص بياخد حوالي عشر ثواني.",
+    "Looking for the papers in each session ...":
+        "بيدور على الأوراق في كل جلسة ...",
+    "Looking for the papers: session %d of 3 ...":
+        "بيدور على الأوراق: جلسة %d من 3 ...",
+    "Reading the paper and its questions ...": "بيقرا الورقة وأسئلتها ...",
+    "Downloading the paper ...": "بينزّل الورقة ...",
+    "Building the exam ...": "بيبني الامتحان ...",
+    "Reading a few papers for the random exam ...":
+        "بيقرا كام ورقة للامتحان العشوائي ...",
+    "s": "ث",
+})
+
+AR.update({
+    "Pick a question to see it, then add it": "اختار سؤال تشوفه، وبعدين ضيفه",
+    "Pick a question from the list and its snippet shows here.":
+        "اختار سؤال من القايمة وهتظهر قصاصته هنا.",
+    "Cutting the question out ...": "بنجهز صورة السؤال ...",
+    "Add": "إضافة",
+    "Remove": "شيل",
+    "Random exam": "امتحان عشوائي",
+    "A random exam taken from more than one paper.":
+        "امتحان عشوائي من أكتر من ورقة.",
+    "Questions:": "الأسئلة:",
+    "Papers:": "الورقات:",
+    "Sessions:": "الجلسات:",
+    "Start": "ابدأ",
+    "Cancel": "إلغاء",
+    "Picking a random exam ...": "بنجهز امتحان عشوائي ...",
+    "%d questions from %d papers.": "%s سؤال من %s ورقة.",
+    "No papers came back for a random exam.": "مفيش أوراق رجعت للامتحان العشوائي.",
+    "Pick at least one session.": "اختار جلسة واحدة على الأقل.",
+    "Pick a year first, so the papers can be found.":
+        "اختار سنة الأول عشان نلاقي الأوراق.",
+    "The exam shows here once it is built.": "الامتحان هيظهر هنا بعد ما يتعمل.",
+    "Random exam: %d questions from %d papers.":
+        "امتحان عشوائي: %s سؤال من %s ورقة.",
+    " + %d from %d other papers": " + %s من %s ورقة تانية",
+    "The files:": "الملفات:",
+    "Choose at least one question.": "اختار سؤال واحد على الأقل.",
+})
+
 
 def ask_confirm(parent, title, body, yes_text, no_text):
     """A question with two buttons of our own: the yes does it, the other one does not."""
@@ -1310,8 +1420,8 @@ class App(tk.Tk):
     STEPS = ("Subject", "Year", "Paper", "Questions", "Answers", "Generate")
     TITLES = (
         ("Subject", "Choose the subject the pack is built from."),
-        ("Year", "Pick the year. The exams that exist for that year come next."),
-        ("Paper", "Pick the session, then the paper."),
+        ("Year", "Pick the year and the session. Only that one is checked."),
+        ("Paper", "Pick the paper."),
         ("Questions", "Tick the questions from the list, or type their numbers."),
         ("Answers", "The mark scheme, and where the two PDFs go."),
         ("Generate", "One button writes the two PDFs."),
@@ -1366,6 +1476,7 @@ class App(tk.Tk):
         self.q_error = ""
         self.loading = False
         self.status = ""
+        self.wait_text = ""
         self.status_key = None
         self.status_args = ()
         self.status_fg = MUTED
@@ -1378,7 +1489,9 @@ class App(tk.Tk):
         self.geometry("1060x740")
         self.minsize(860, 600)
         self.configure(bg=BG)
-        self.base_font = pick_font(self, ("Segoe UI", "DejaVu Sans", "Helvetica"),
+        self.base_font = pick_font(self, ("Dubai", "Noto Naskh Arabic",
+                                          "IBM Plex Sans Arabic", "Segoe UI",
+                                          "DejaVu Sans", "Helvetica"),
                                    "TkDefaultFont")
         self.mono_font = pick_font(self, ("Consolas", "Cascadia Mono", "DejaVu Sans Mono",
                                           "Courier New"), "TkFixedFont")
@@ -1491,7 +1604,7 @@ class App(tk.Tk):
                      anchor=text_anchor(), justify=text_justify(),
                      font=(self.base_font[0], 9)).pack(fill="x", pady=(1, 4))
         self._status_label(card.inner)          # what is happening comes first
-        self.wait_area = tk.Frame(card.inner, bg=PANEL, height=34)
+        self.wait_area = tk.Frame(card.inner, bg=PANEL, height=30)
         self.wait_area.pack(fill="x")           # room for the waiting animation
         self.wait_area.pack_propagate(False)
         self.wait_canvas = tk.Canvas(self.wait_area, width=30, height=30, bg=PANEL,
@@ -1536,6 +1649,21 @@ class App(tk.Tk):
                 pass
         self._resize_job = self.after(160, self._after_resize)
 
+    def _toggle_full(self):
+        """The whole screen for the page, and back again."""
+        try:
+            zoomed = self.state() == "zoomed"
+        except Exception:
+            zoomed = False
+        try:
+            self.state("normal" if zoomed else "zoomed")
+        except Exception:
+            try:
+                self.attributes("-fullscreen", not zoomed)
+            except Exception:
+                pass
+        self.after(120, self._on_resize)
+
     def _after_resize(self):
         self._resize_job = None
         layout = getattr(self, "_step_layout", None)
@@ -1544,7 +1672,7 @@ class App(tk.Tk):
                 layout()
             except Exception:
                 pass
-        for name in ("preview_panel", "papers_panel"):
+        for name in ("preview_panel", "papers_panel", "exam_panel"):
             panel = getattr(self, name, None)
             try:
                 if panel is not None and panel.winfo_exists():
@@ -1557,6 +1685,35 @@ class App(tk.Tk):
         return bool(getattr(self, "loading", False) or getattr(self, "busy", False)
                     or getattr(self, "fetching_paper", False))
 
+    def _set_wait(self, text):
+        """What the program is doing right now, in his own words."""
+        self.wait_text = text
+        label = getattr(self, "wait_label", None)
+        if label is not None:
+            try:
+                if label.winfo_exists():
+                    label.configure(text=T(text))
+            except Exception:
+                pass
+
+    def _tick_wait(self):
+        """Seconds on the clock, so a slow site never looks like a frozen window."""
+        if not self._working():
+            return
+        label = getattr(self, "wait_label", None)
+        if label is not None:
+            try:
+                if label.winfo_exists():
+                    seconds = int(time.time() - getattr(self, "_wait_started",
+                                                        time.time()))
+                    text = T(self.wait_text) if self.wait_text else T("One moment ...")
+                    if seconds >= 2:
+                        text = "%s  %d %s" % (text, seconds, T("s"))
+                    label.configure(text=text)
+            except Exception:
+                pass
+        self.after(500, self._tick_wait)
+
     def _sync_wait(self):
         """Show the waiting animation while work is going on, hide it when it ends."""
         area = getattr(self, "wait_area", None)
@@ -1566,11 +1723,14 @@ class App(tk.Tk):
         if working:
             if not self.wait_canvas.winfo_manager():
                 self.wait_canvas.pack(side=side_start(), padx=gap(2, 8), pady=2)
-                self.wait_label.configure(text=T("One moment ..."))
+                self.wait_label.configure(
+                    text=T(self.wait_text) if self.wait_text else T("One moment ..."))
                 self.wait_label.pack(side=side_start())
             if not self._wait_running:
                 self._wait_running = True
+                self._wait_started = time.time()
                 self._spin_wait()
+                self._tick_wait()
         else:
             self._wait_running = False
             self.wait_canvas.pack_forget()
@@ -1697,7 +1857,7 @@ class App(tk.Tk):
         if index == 0:
             return bool(self.subject.get())
         if index == 1:
-            return bool(self.year.get())
+            return bool(self.year.get() and self.session.get())
         if index == 2:
             return bool(self.paper.get())
         if index == 3:
@@ -1709,6 +1869,8 @@ class App(tk.Tk):
             return "Pick a subject first."
         if index == 1 and not self.year.get():
             return "Pick a year first."
+        if index == 1 and not self.session.get():
+            return "Pick a session."
         if index == 2 and not self.paper.get():
             return "Pick a paper first."
         if index == 3 and not self.chosen:
@@ -1733,6 +1895,39 @@ class App(tk.Tk):
                     self._step_questions, self._step_answers, self._step_generate)
         builders[self.step]()
         self._update_footer()
+        self._reveal()
+
+    def _reveal(self):
+        """A short wipe from the top, so a new step arrives instead of appearing."""
+        try:
+            height = self.body.winfo_height()
+        except Exception:
+            return
+        if height < 60:
+            return
+        cover = tk.Frame(self.body, bg=BG, bd=0, highlightthickness=0)
+        try:
+            cover.place(x=0, y=0, relwidth=1, height=height)
+        except Exception:
+            return
+        steps = 8
+        state = {"step": 0}
+
+        def tick():
+            state["step"] += 1
+            try:
+                if not cover.winfo_exists():
+                    return
+                left = int(height * (1 - state["step"] / float(steps)))
+                if left <= 0:
+                    cover.destroy()
+                    return
+                cover.place_configure(height=left)
+            except Exception:
+                return
+            self.after(16, tick)
+
+        self.after(8, tick)
 
     def _update_footer(self):
         """Back and next sit together in the middle: no wide gap between them."""
@@ -1948,16 +2143,17 @@ class App(tk.Tk):
 
     def _reset_below(self, step):
         """Anything a change at this step invalidates is dropped."""
-        if step <= 1:
+        if step <= 0:
             self.year.set("")
-            self.years = []
-            self.years_for = None
-        if step <= 2:
+        if step <= 1:
+            self.session.set("")
             self.papers = {}
             self.papers_for = None
-            self.session.set("")
+            self.combo_key = None
+        if step <= 2:
             self.paper.set("")
         if step <= 3:
+            self.extra_picks = []
             self.paper_key = None
             self.paper_info = None
             self.paper_items = []
@@ -2004,30 +2200,152 @@ class App(tk.Tk):
 
     # ------------------------------------------------------------ 2 year
     def _step_year(self):
-        card = self._card("Year",
-                          "Pick the year. The exams that exist for that year come next.")
-        box = tk.Frame(card.inner, bg=PANEL)
-        box.pack(fill="x")
+        card = self._card(None, None, fill_height=True)   # the step header says it
+        grid = tk.Frame(card.inner, bg=PANEL)
+        grid.pack(fill="both", expand=True)
+        grid.columnconfigure(0, weight=2)
+        grid.columnconfigure(1, weight=3)
+        grid.rowconfigure(0, weight=1)
+
+        left = tk.Frame(grid, bg=PANEL)
+        left.grid(row=0, column=0, sticky="nsew", padx=gap(0, 12))
+        tk.Label(left, text=T("Year"), bg=PANEL, fg=INK, anchor=text_anchor(),
+                 font=(self.base_font[0], 10, "bold")).pack(fill="x", pady=(0, 4))
+        box = tk.Frame(left, bg=PANEL)
+        box.pack(fill="both", expand=True)
         self.year_list = tk.Listbox(
-            box, height=8, width=12, activestyle="none", exportselection=False,
+            box, height=14, width=14, activestyle="none", exportselection=False,
             font=self.base_font, bg="#FFFFFF", fg=INK, relief="flat", bd=0,
             highlightthickness=1, highlightbackground=LINE,
             selectbackground=ACCENT, selectforeground="#FFFFFF")
-        self.year_list.pack(side=side_start())
+        self.year_list.pack(side=side_start(), fill="both", expand=True)
         bar = ttk.Scrollbar(box, orient="vertical", command=self.year_list.yview)
         bar.pack(side=side_start(), fill="y")
         self.year_list.configure(yscrollcommand=bar.set)
         self.year_list.bind("<<ListboxSelect>>", self._on_year)
-        self._fill_years()
 
-        self.retry_year_button = PillButton(card.inner, "Retry", self._start_years,
-                                            kind="ghost", height=28,
-                                            font=(self.base_font[0], 9))
-        self._status_label(card.inner)
-        if self.status and not self.years:
+        right = tk.Frame(grid, bg=PANEL)
+        right.grid(row=0, column=1, sticky="nsew")
+        tk.Label(right, text=T("Session"), bg=PANEL, fg=INK, anchor=text_anchor(),
+                 font=(self.base_font[0], 10, "bold")).pack(fill="x", pady=(0, 4))
+        self.session_list = tk.Listbox(
+            right, height=3, activestyle="none", exportselection=False,
+            font=self.base_font, bg="#FFFFFF", fg=INK, relief="flat", bd=0,
+            highlightthickness=1, highlightbackground=LINE,
+            selectbackground=ACCENT, selectforeground="#FFFFFF")
+        self.session_list.pack(fill="x")
+        self.session_codes = ["M/J", "O/N", "F/M"]
+        for code in self.session_codes:
+            self.session_list.insert("end", "  " + self.engine.SESSIONS[code][2])
+        self.session_list.bind("<<ListboxSelect>>", self._on_session)
+        tk.Label(right, text=T("A combination that is not available says so, and "
+                               "nothing else happens."), bg=PANEL, fg=MUTED,
+                 anchor=text_anchor(), justify=text_justify(), wraplength=300,
+                 font=(self.base_font[0], 9)).pack(fill="x", pady=(10, 0))
+        tk.Label(right, text=T("Nothing is checked until a session is picked."),
+                 bg=PANEL, fg=MUTED, anchor=text_anchor(), justify=text_justify(),
+                 wraplength=300, font=(self.base_font[0], 9)).pack(fill="x",
+                                                                  pady=(6, 0))
+
+        if not self.years:
+            self.years = [str(year) for year in range(time.localtime().tm_year,
+                                                      2009, -1)]
+        self._fill_years()
+        self._fill_sessions()
+        self.retry_year_button = PillButton(card.inner, "Check again",
+                                            self._check_combo, kind="ghost",
+                                            height=28, font=(self.base_font[0], 9))
+        if self.status_fg == WARN:
             self.retry_year_button.pack(anchor=text_anchor(), pady=(6, 0))
-        if not self.years and self.years_for != self.subject.get():
-            self._start_years()
+
+    def _fill_sessions(self):
+        widget = getattr(self, "session_list", None)
+        if widget is None or not widget.winfo_exists():
+            return
+        if self.session.get() in self.session_codes:
+            index = self.session_codes.index(self.session.get())
+            widget.selection_set(index)
+            widget.see(index)
+
+    def _on_session(self, _event=None):
+        picked = self.session_list.curselection()
+        if not picked:
+            return
+        code = self.session_codes[picked[0]]
+        if code == self.session.get():
+            return
+        self.session.set(code)
+        self._reset_below(2)
+        self.max_step = max(self.max_step, 2)
+        self._update_footer()
+        self._check_combo()
+
+    def _check_combo(self):
+        """One request, for the year and session he actually picked."""
+        subject, year, session = (self.subject.get(), self.year.get(),
+                                  self.session.get())
+        if not (subject and year and session):
+            return
+        if getattr(self, "combo_key", None) == (subject, year, session) and self.papers:
+            return
+        self.combo_key = (subject, year, session)
+        self.loading = True
+        self.papers = {}
+        self.papers_for = None
+        label = self.engine.SESSIONS[session][2]
+        self._set_status_key("Checking %s %s ...", (year, label), ACCENT)
+        self._set_wait("Checking that year and session on the sites ...")
+        self._sync_wait()
+        retry = getattr(self, "retry_year_button", None)
+        if retry is not None and retry.winfo_exists():
+            retry.pack_forget()
+        token = self.token
+
+        def work():
+            try:
+                codes = list(self.avail.papers(subject, int(year), session))
+                problem = None
+            except Exception:
+                self._log(traceback.format_exc(), "err")
+                codes, problem = [], "no answer"
+            self.events.put(("combo", (token, (subject, year, session), codes,
+                                       problem)))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _combo_event(self, token, key, codes, problem):
+        subject, year, session = key
+        if key != (self.subject.get(), self.year.get(), self.session.get()):
+            return                       # he moved on to another pair
+        self.loading = False
+        self._sync_wait()
+        label = self.engine.SESSIONS[session][2]
+        if problem:
+            self._set_status_key("The sites did not answer. Check the internet, then "
+                                 "press Check again.", (), WARN)
+            retry = getattr(self, "retry_year_button", None)
+            if retry is not None and retry.winfo_exists():
+                retry.pack(anchor=text_anchor(), pady=(6, 0))
+            return
+        if not codes:
+            self._set_status_key("%s %s is not available. Pick another one.",
+                                 (year, label), WARN)
+            self.papers = {}
+            self.paper.set("")
+            retry = getattr(self, "retry_year_button", None)
+            if retry is not None and retry.winfo_exists():
+                retry.pack(anchor=text_anchor(), pady=(6, 0))
+            if self.step == 2:
+                self._fill_paper_list()
+            return
+        self.papers = {session: codes}
+        self.papers_for = (subject, year)
+        self._set_status_key("%d papers in %s %s.", (len(codes), year, label), OK)
+        retry = getattr(self, "retry_year_button", None)
+        if retry is not None and retry.winfo_exists():
+            retry.pack_forget()
+        if self.step == 2:
+            self._fill_paper_list()
 
     def _fill_years(self):
         widget = getattr(self, "year_list", None)
@@ -2052,9 +2370,23 @@ class App(tk.Tk):
         self._reset_below(2)
         self.max_step = max(self.max_step, 2)
         self._update_footer()
+        # a light check, from what is already known: no waiting for this one
+        try:
+            known = self.avail.entry(self.subject.get()).get("years", {})
+        except Exception:
+            known = {}
+        if str(year) in known:
+            self._set_status_key("Year %s is on the sites. Pick a session.", (year,), OK)
+        else:
+            self._set_status_key("Pick a session and it will be checked.", (), MUTED)
+        if self.session.get():
+            self._check_combo()
 
     def _start_years(self):
-        """Read the years for the subject: the local index first, then the sites."""
+        """The years are a fixed list now: nothing to fetch here."""
+        return
+
+    def _start_years_old(self):
         subject = self.subject.get()
         if not subject or self.loading:
             return
@@ -2063,6 +2395,8 @@ class App(tk.Tk):
         if retry_now is not None and retry_now.winfo_exists():
             retry_now.set_state(False)
         self._set_status_key("Loading the years ...", (), ACCENT)
+        self._set_wait("Checking the past-paper sites. The first check takes "
+                       "about ten seconds.")
         retry = getattr(self, "retry_year_button", None)
         if retry is not None and retry.winfo_exists():
             retry.pack_forget()
@@ -2115,54 +2449,106 @@ class App(tk.Tk):
 
     # ------------------------------------------------------------ 3 paper
     def _step_paper(self):
-        card = self._card("Paper", "Pick the session, then the paper.",
-                          fill_height=True)
+        card = self._card(None, None, fill_height=True)   # the step header says it
         grid = tk.Frame(card.inner, bg=PANEL)
         grid.pack(fill="both", expand=True)
         grid.columnconfigure(0, weight=1)
         grid.rowconfigure(1, weight=1)
-        columns = tk.Frame(grid, bg=PANEL)
-        columns.grid(row=0, column=0, sticky="ew")
-        self.column_boxes = {}
-        for index, code in enumerate(("M/J", "O/N", "F/M")):
-            column = tk.Frame(columns, bg=PANEL)
-            column.pack(side=side_start(), fill="both", expand=True,
-                        padx=gap(0, 12) if index < 2 else gap(0, 0))
-            header = tk.Label(column, text=T(self.engine.SESSIONS[code][2]), bg=PANEL,
-                              fg=INK, anchor=text_anchor(),
-                              font=(self.base_font[0], 10, "bold"))
-            header.pack(fill="x", pady=(0, 4))
-            outer, body = self._scroll_area(column, 84, 190)
-            outer.pack(fill="both", expand=True)
-            self.column_boxes[code] = (header, body)
-        self.paper_rows = {}
-        self._fill_papers()
+        label = self.engine.SESSIONS.get(self.session.get(), ("", "", ""))[2]
+        self.paper_heading = tk.Label(
+            grid, text=T("%s  ·  %s", self.year.get(), T(label)), bg=PANEL, fg=INK,
+            anchor=text_anchor(), font=(self.base_font[0], 11, "bold"))
+        self.paper_heading.grid(row=0, column=0, sticky="ew", pady=(0, 6))
 
         holder = tk.Frame(grid, bg=PANEL)
-        holder.grid(row=1, column=0, sticky="nsew", pady=(6, 0))
-        self.papers_panel = PreviewPanel(holder, self, self.base_font[0])
-        self.papers_panel.pack(fill="both", expand=True)
+        holder.grid(row=1, column=0, sticky="nsew")
+        self.paper_list = tk.Listbox(
+            holder, height=12, activestyle="none", exportselection=False,
+            font=self.base_font, bg="#FFFFFF", fg=INK, relief="flat", bd=0,
+            highlightthickness=1, highlightbackground=LINE,
+            selectbackground=ACCENT, selectforeground="#FFFFFF")
+        self.paper_list.pack(side=side_start(), fill="both", expand=True)
+        bar = ttk.Scrollbar(holder, orient="vertical", command=self.paper_list.yview)
+        bar.pack(side=side_start(), fill="y")
+        self.paper_list.configure(yscrollcommand=bar.set)
+        self.paper_list.bind("<<ListboxSelect>>", lambda event: self._on_paper_pick())
+        self.paper_list.bind("<Double-Button-1>", lambda event: self._on_paper_pick())
 
         row = tk.Frame(grid, bg=PANEL)
         row.grid(row=2, column=0, sticky="ew", pady=(8, 0))
         self._step_layout = None
+        self.papers_panel = None
+        self.preview_button = None
         self.undo_button = PillButton(row, "Undo", self._undo_paper, kind="ghost",
                                       height=28, font=(self.base_font[0], 9))
         self.undo_button.set_state(bool(self.paper.get()))
         self.undo_button.pack(side=side_start())
-        self.retry_paper_button = PillButton(row, "Retry", self._start_papers,
+        self.retry_paper_button = PillButton(row, "Check again", self._check_combo,
                                              kind="ghost", height=28,
                                              font=(self.base_font[0], 9))
-        self.preview_button = PillButton(row, "Preview",
-                                         self._preview_from_papers, kind="primary",
-                                         height=28, font=(self.base_font[0], 9))
-        self.preview_button.set_state(bool(self.paper.get()) and not self.loading)
-        self.preview_button.pack(side=side_start(), padx=gap(10, 0))
-        self._status_label(card.inner)
-        if not self.papers and self.papers_for != (self.subject.get(), self.year.get()):
-            self._start_papers()
-        elif self.paper.get() and self.papers:
-            self._start_paper_fetch()      # the paper chosen before is shown again
+        self._fill_paper_list()
+        if not self.papers.get(self.session.get()):
+            self._check_combo()
+
+    def _fill_paper_list(self):
+        widget = getattr(self, "paper_list", None)
+        if widget is None or not widget.winfo_exists():
+            return
+        widget.delete(0, "end")
+        codes = (self.papers or {}).get(self.session.get()) or []
+        for code in codes:
+            widget.insert("end", "  " + T("Paper %s", code))
+        if self.paper.get():
+            try:
+                index = [str(one) for one in codes].index(str(self.paper.get()))
+            except ValueError:
+                index = -1
+            if index >= 0:
+                widget.selection_set(index)
+                widget.see(index)
+
+    def _on_paper_pick(self):
+        widget = getattr(self, "paper_list", None)
+        if widget is None or not widget.winfo_exists():
+            return
+        picked = widget.curselection()
+        if not picked:
+            return
+        codes = [str(one) for one in (self.papers or {}).get(self.session.get()) or []]
+        if picked[0] >= len(codes):
+            return
+        code = codes[picked[0]]
+        if code == self.paper.get():
+            return
+        self.paper.set(code)
+        self._reset_below(3)
+        self.max_step = max(self.max_step, 3)
+        undo = getattr(self, "undo_button", None)
+        if undo is not None and undo.winfo_exists():
+            undo.set_state(True)
+        self._update_footer()
+
+    def _undo_paper(self):
+        self.paper.set("")
+        self._reset_below(3)
+        widget = getattr(self, "paper_list", None)
+        if widget is not None and widget.winfo_exists():
+            widget.selection_clear(0, "end")
+        undo = getattr(self, "undo_button", None)
+        if undo is not None and undo.winfo_exists():
+            undo.set_state(False)
+        self._update_footer()
+
+    def _start_papers(self):
+        self._check_combo()
+
+    def _select_paper(self, session, paper):
+        self.session.set(session)
+        self.paper.set(str(paper))
+        self._reset_below(3)
+        self.max_step = max(self.max_step, 3)
+        self._fill_paper_list()
+        self._update_footer()
 
     def _fill_papers(self):
         boxes = getattr(self, "column_boxes", None)
@@ -2247,6 +2633,7 @@ class App(tk.Tk):
         self.papers = {}
         self.papers_for = None
         self._set_status_key("Loading the papers ...", (), ACCENT)
+        self._set_wait("Looking for the papers in each session ...")
         retry = getattr(self, "retry_paper_button", None)
         if retry is not None and retry.winfo_exists():
             retry.pack_forget()
@@ -2256,7 +2643,10 @@ class App(tk.Tk):
         def work():
             found = {}
             try:
-                for code in ("M/J", "O/N", "F/M"):
+                order = ("M/J", "O/N", "F/M")
+                for position, code in enumerate(order, 1):
+                    self.events.put(("wait", ("Looking for the papers: session %d of 3 ..."
+                                              % position,)))
                     found[code] = list(self.avail.papers(subject, int(year), code))
             except Exception:
                 self._log(traceback.format_exc(), "err")
@@ -2266,6 +2656,9 @@ class App(tk.Tk):
         threading.Thread(target=work, daemon=True).start()
 
     def _papers_event(self, token, subject, year, found):
+        return
+
+    def _papers_event_old(self, token, subject, year, found):
         if (subject, year) != (self.subject.get(), self.year.get()):
             return
         self.loading = False
@@ -2292,8 +2685,6 @@ class App(tk.Tk):
             undo.set_state(bool(self.paper.get()))
         if self.step == 3 and self.paper_key != self._paper_key() and not self.loading:
             self._start_paper_read()        # the questions step was waiting for this
-        if self.step == 2 and self.paper.get():
-            self._start_paper_fetch()       # show the chosen paper under the columns
 
     # ------------------------------------------------------------ 4 questions
     def _paper_key(self):
@@ -2301,9 +2692,7 @@ class App(tk.Tk):
                 self.paper.get())
 
     def _step_questions(self):
-        card = self._card("Questions",
-                          "Tick the questions from the list, or type their numbers.",
-                          fill_height=True)
+        card = self._card(None, None, fill_height=True)   # the step header says it
         split = tk.Frame(card.inner, bg=PANEL)
         split.pack(fill="both", expand=True)
 
@@ -2317,7 +2706,7 @@ class App(tk.Tk):
         side.pack_propagate(False)
 
         def lay_out(event=None):
-            """A narrower window gets a narrower list, so the paper keeps its room."""
+            """A narrower window gets a narrower list, so the snippet keeps its room."""
             try:
                 width = split.winfo_width()
             except Exception:
@@ -2327,8 +2716,8 @@ class App(tk.Tk):
         self._step_layout = lay_out
         split.bind("<Configure>", lay_out)
         split.after(0, lay_out)
-        self.q_hint = tk.Label(side, text=T("Type the numbers with commas, e.g. 1-5, "
-                                            "7a, 9(b)"),
+        self.q_active = getattr(self, "q_active", -1)
+        self.q_hint = tk.Label(side, text=T("Pick a question to see it, then add it"),
                                bg=PANEL, fg=MUTED, anchor=text_anchor(),
                                justify=text_justify(), wraplength=220,
                                font=(self.base_font[0], 8))
@@ -2346,14 +2735,26 @@ class App(tk.Tk):
             holder, height=4, width=24, selectmode="browse", exportselection=False,
             activestyle="none", font=self.base_font, bg="#FFFFFF", fg=INK,
             relief="flat", bd=0, highlightthickness=1, highlightbackground=LINE,
-            selectbackground="#FFFFFF", selectforeground=INK, takefocus=0)
+            selectbackground="#FFFFFF", selectforeground=INK, takefocus=1)
         self.q_list.pack(side=side_start(), fill="both", expand=True)
         bar = ttk.Scrollbar(holder, orient="vertical", command=self.q_list.yview)
         bar.pack(side=side_start(), fill="y")
         self.q_list.configure(yscrollcommand=bar.set)
         self.q_list.bind("<Button-1>", self._on_q_click)
+        self.q_list.bind("<Double-Button-1>", self._on_q_double)
         self.q_list.bind("<space>", self._on_q_key)
         self.q_list.bind("<Return>", self._on_q_key)
+        self.q_list.bind("<Up>", lambda event: self._on_q_move(-1))
+        self.q_list.bind("<Down>", lambda event: self._on_q_move(1))
+
+        self.add_button = PillButton(side, "Add", self._add_highlighted, kind="primary",
+                                     height=26, font=(self.base_font[0], 9))
+        self.add_button.pack(fill="x", pady=(6, 0))
+        self.add_button.set_state(False)
+        self.random_button = PillButton(side, "Random exam", self._random_dialog,
+                                        kind="ghost", height=26,
+                                        font=(self.base_font[0], 9))
+        self.random_button.pack(fill="x", pady=(4, 0))
 
         tk.Label(side, text=T("Chosen questions"), bg=PANEL, fg=INK,
                  anchor=text_anchor(), font=(self.base_font[0], 10, "bold")).pack(
@@ -2378,8 +2779,158 @@ class App(tk.Tk):
         key = self._paper_key()
         if self.paper_key != key and not self.loading:
             self._start_paper_read()
-        elif self.paper_info is not None and self.paper_key == key:
-            self._preview_paper(self.paper_info.get("path"))
+        else:
+            self._crop_idle()
+
+    def _crop_idle(self):
+        """Nothing picked yet: the snippet panel says so instead of showing a page."""
+        panel = getattr(self, "preview_panel", None)
+        if panel is None or not panel.winfo_exists():
+            return
+        panel.hint(T("Pick a question from the list and its snippet shows here."))
+
+    def _crop_bytes(self, info, qnum, width):
+        """Cut one question out of the paper, without the examiner margin or the footer."""
+        fitz = self.engine.pymupdf
+        doc = fitz.open(str(info.get("path")))
+        try:
+            starts = info.get("starts") or []
+            index = None
+            for position, start in enumerate(starts):
+                if int(start.get("q", -1)) == int(qnum):
+                    index = position
+                    break
+            room = max(260, int(width))
+            if index is None:
+                page = doc[0]
+                zoom = max(0.5, min(2.0, room / float(page.rect.width or 1)))
+                return page.get_pixmap(matrix=fitz.Matrix(zoom, zoom)).tobytes("png")
+            start = starts[index]
+            page_no = int(start.get("page", 0))
+            page = doc[page_no]
+            y0 = max(0.0, float(start.get("y", 0)) - 8)
+            y1 = page.rect.height - 36
+            if (index + 1 < len(starts)
+                    and int(starts[index + 1].get("page", -1)) == page_no):
+                y1 = min(y1, float(starts[index + 1].get("y", y1)) - 4)
+            x1 = page.rect.width
+            try:
+                for strip in self.engine.margin_strips(page):
+                    if strip.x0 > page.rect.width * 0.6:
+                        x1 = min(x1, strip.x0 - 4)
+            except Exception:
+                pass
+            try:
+                foot = self.engine.footer_line(page)
+                if foot:
+                    y1 = min(y1, foot[0] - 6)
+            except Exception:
+                pass
+            clip = fitz.Rect(0, y0, x1, max(y0 + 40, y1))
+            zoom = max(0.5, min(2.2, room / float(clip.width or 1)))
+            return page.get_pixmap(clip=clip,
+                                   matrix=fitz.Matrix(zoom, zoom)).tobytes("png")
+        finally:
+            doc.close()
+
+    def _show_crop(self, item):
+        panel = getattr(self, "preview_panel", None)
+        info = self.paper_info
+        if panel is None or not panel.winfo_exists():
+            return
+        if (not info or not info.get("path")
+                or self.paper_key != self._paper_key()):
+            self._crop_idle()
+            return
+        try:
+            width = max(260, panel.canvas.winfo_width() - 24)
+        except Exception:
+            width = 480
+        qnum = int(item[0])
+        key = self._paper_key()
+        self.crop_token = getattr(self, "crop_token", 0) + 1
+        token = self.crop_token
+        panel.message.configure(text=T("Cutting the question out ..."), fg=MUTED)
+        panel.canvas.delete("page")
+
+        def work():
+            try:
+                data = self._crop_bytes(info, qnum, width)
+                problem = None
+            except Exception:
+                self._log(traceback.format_exc(), "err")
+                data, problem = None, "the question could not be cut out of the page"
+            self.events.put(("crop", (token, key, qnum, data, problem)))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _crop_event(self, token, key, qnum, data, problem):
+        if token != getattr(self, "crop_token", 0):
+            return                       # a newer question was asked for
+        if key != self._paper_key():
+            return
+        panel = getattr(self, "preview_panel", None)
+        if panel is None or not panel.winfo_exists():
+            return
+        if problem or not data:
+            panel.show_error(problem or "no image came back")
+            return
+        panel.show_crop(data, "Q%d" % qnum, (key, qnum))
+
+    def _render_crop(self):
+        """The window changed size: cut the same question again at the new width."""
+        index = getattr(self, "q_active", -1)
+        if 0 <= index < len(self.paper_items):
+            self._show_crop(self.paper_items[index])
+
+    def _highlight(self, index):
+        widget = getattr(self, "q_list", None)
+        if widget is None or not widget.winfo_exists():
+            return
+        if not (0 <= index < len(self.paper_items)):
+            self.q_active = -1
+            self._sync_add_button()
+            self._crop_idle()
+            return
+        self.q_active = index
+        widget.selection_clear(0, "end")
+        widget.activate(index)
+        widget.see(index)
+        self._draw_q_list()
+        self._sync_add_button()
+        self._show_crop(self.paper_items[index])
+
+    def _sync_add_button(self):
+        button = getattr(self, "add_button", None)
+        if button is None or not button.winfo_exists():
+            return
+        index = getattr(self, "q_active", -1)
+        if 0 <= index < len(self.paper_items):
+            item = self.paper_items[index]
+            word = "Remove" if item in self.chosen else "Add"
+            shown = "Q%d" % item[0] if item[1] is None else self._token(item)
+            button.set_text(T("%s %s", T(word), shown))
+            button.set_state(True)
+        else:
+            button.set_text(T("Add"))
+            button.set_state(False)
+
+    def _add_highlighted(self):
+        index = getattr(self, "q_active", -1)
+        if 0 <= index < len(self.paper_items):
+            self._toggle_item(index)
+
+    def _move_item(self, position, delta):
+        """Move a chosen question up or down in his own list."""
+        if not (0 <= position < len(self.chosen)):
+            return
+        target = position + delta
+        if not (0 <= target < len(self.chosen)):
+            return
+        items = list(self.chosen)
+        items[position], items[target] = items[target], items[position]
+        self._reordering = items
+        self.q_text.set(", ".join(self._token(one) for one in items))
 
     def _start_paper_fetch(self):
         """Bring the chosen paper into the cache, then show it in the panel below."""
@@ -2389,6 +2940,7 @@ class App(tk.Tk):
         subject, year, session, paper = key
         self.fetching_paper = True
         self._set_status_key("Downloading the paper for the preview ...", (), ACCENT)
+        self._set_wait("Downloading the paper ...")
         token = self.token
 
         def work():
@@ -2426,8 +2978,7 @@ class App(tk.Tk):
     def _preview_paper(self, path, panel=None):
         """Show the paper in the panel beside the list. Nothing opens outside this window."""
         if panel is None:
-            panel = (getattr(self, "papers_panel", None) if self.step == 2
-                     else getattr(self, "preview_panel", None))
+            panel = getattr(self, "preview_panel", None)
         if panel is None or not panel.winfo_exists():
             return
         if not path or not Path(str(path)).exists():
@@ -2469,18 +3020,33 @@ class App(tk.Tk):
         widget = getattr(self, "q_list", None)
         if widget is None or not widget.winfo_exists():
             return
+        try:
+            top = widget.yview()[0]
+        except Exception:
+            top = 0.0
         widget.delete(0, "end")
         chosen = set(self.chosen)
-        for item in self.paper_items:
+        active = getattr(self, "q_active", -1)
+        for position, item in enumerate(self.paper_items):
             picked = item in chosen
             mark = "\u2713  " if picked else "   "
             token = self._token(item)
             row = (token + "  " + mark.strip()) if RTL else (mark + token)
             widget.insert("end", row)
+            background = "#EAF2FC" if picked else "#FFFFFF"
+            if position == active:
+                background = "#D8E8FA"
             widget.itemconfig(widget.size() - 1,
-                              foreground=INK if picked else MUTED,
-                              background="#EAF2FC" if picked else "#FFFFFF")
+                              foreground=INK if (picked or position == active) else MUTED,
+                              background=background)
         widget.selection_clear(0, "end")
+        # the list must not jump back to the top on every tick
+        try:
+            widget.yview_moveto(top)
+            if 0 <= active < len(self.paper_items):
+                widget.see(active)
+        except Exception:
+            pass
 
     def _show_chosen(self):
         box = getattr(self, "chosen_box", None)
@@ -2492,7 +3058,7 @@ class App(tk.Tk):
             tk.Label(box, text=T("Nothing chosen yet."), bg="#F7F9FB", fg=MUTED,
                      anchor=text_anchor(), font=(self.base_font[0], 9)).pack(
                 fill="x", padx=10, pady=8)
-        for item in self.chosen:
+        for position, item in enumerate(self.chosen):
             row = tk.Frame(box, bg="#F7F9FB")
             row.pack(fill="x", padx=6, pady=1)
             tk.Label(row, text=self._token(item), bg="#F7F9FB", fg=INK,
@@ -2502,6 +3068,16 @@ class App(tk.Tk):
             PillButton(row, "\u00d7", lambda one=item: self._remove_item(one),
                        kind="ghost", height=20, pad_x=7, radius=4,
                        font=(self.base_font[0], 9)).pack(side=side_end())
+            if position < len(self.chosen) - 1:
+                PillButton(row, "\u2193", lambda p=position: self._move_item(p, 1),
+                           kind="ghost", height=20, pad_x=7, radius=4,
+                           font=(self.base_font[0], 9),
+                           translate=False).pack(side=side_end(), padx=gap(2, 0))
+            if position > 0:
+                PillButton(row, "\u2191", lambda p=position: self._move_item(p, -1),
+                           kind="ghost", height=20, pad_x=7, radius=4,
+                           font=(self.base_font[0], 9),
+                           translate=False).pack(side=side_end(), padx=gap(2, 0))
         count = getattr(self, "chosen_count", None)
         if count is not None and count.winfo_exists():
             if RTL:
@@ -2539,6 +3115,11 @@ class App(tk.Tk):
                 if missing:
                     self.q_error = T("%s is not in this paper.",
                                      self._token(missing[0]))
+        order = getattr(self, "_reordering", None)
+        if order:
+            self._reordering = None
+            rank = {one: position for position, one in enumerate(order)}
+            self.chosen.sort(key=lambda one: rank.get(one, 10 ** 6))
         self._draw_q_list()
         self._show_chosen()
         self._update_footer()
@@ -2546,13 +3127,29 @@ class App(tk.Tk):
     def _on_q_click(self, event):
         index = self.q_list.nearest(event.y)
         if 0 <= index < len(self.paper_items):
+            self._highlight(index)
+        return "break"
+
+    def _on_q_double(self, event):
+        index = self.q_list.nearest(event.y)
+        if 0 <= index < len(self.paper_items):
+            self._highlight(index)
             self._toggle_item(index)
         return "break"
 
     def _on_q_key(self, _event=None):
         index = self.q_list.index("active")
         if 0 <= index < len(self.paper_items):
+            self._highlight(index)
             self._toggle_item(index)
+        return "break"
+
+    def _on_q_move(self, delta):
+        index = self.q_list.index("active")
+        if index < 0:
+            index = getattr(self, "q_active", -1)
+        index = max(0, min(len(self.paper_items) - 1, index + delta))
+        self._highlight(index)
         return "break"
 
     def _toggle_item(self, index):
@@ -2561,7 +3158,10 @@ class App(tk.Tk):
         if item not in self.chosen:
             chosen.append(item)
         chosen.sort(key=lambda one: (one[0], one[1] or ""))
+        self.q_active = index
         self.q_text.set(", ".join(self._token(one) for one in chosen))
+        self._draw_q_list()
+        self._sync_add_button()
 
     def _start_paper_read(self):
         """Read the chosen paper so its questions and parts can be listed."""
@@ -2571,6 +3171,7 @@ class App(tk.Tk):
             return
         self.loading = True
         self._set_status_key("Reading the paper ...", (), ACCENT)
+        self._set_wait("Reading the paper and its questions ...")
         retry = getattr(self, "retry_paper_read", None)
         if retry is not None and retry.winfo_exists():
             retry.pack_forget()
@@ -2621,7 +3222,9 @@ class App(tk.Tk):
         self._set_status_key("%d questions available.", (len(items),), OK)
         if shown:
             retry.pack_forget()
-        self._preview_paper(info.get("path"))
+        self.q_active = -1
+        self._sync_add_button()
+        self._crop_idle()
 
     def _preview_from_papers(self):
         """The button on the paper step: straight to the questions step, paper beside."""
@@ -2674,7 +3277,8 @@ class App(tk.Tk):
         except Exception:
             pass
 
-    def start_preview(self, panel, path, page, zoom, fit_width=None):
+    def start_preview(self, panel, path, page, zoom, fit_width=None,
+                      fit_height=None):
         """Draw one page in the background. No Tk call happens in this thread."""
         panel.token = getattr(panel, "token", 0) + 1
         token = panel.token              # one counter per panel: no crossed answers
@@ -2705,8 +3309,13 @@ class App(tk.Tk):
                     raise RuntimeError("the file has no pages")
                 index = max(0, min(count - 1, index))
                 if room:
-                    width = doc[index].rect.width or 1
-                    used = max(0.5, min(3.0, round(room / float(width), 2)))
+                    # the whole page, not a cut-off top: fit the width AND the height
+                    page_width = doc[index].rect.width or 1
+                    page_height = doc[index].rect.height or 1
+                    by_width = (room - 20) / float(page_width)
+                    by_height = ((fit_height - 30) / float(page_height)
+                                 if fit_height else by_width)
+                    used = max(0.4, min(3.0, round(min(by_width, by_height), 2)))
                 pix = doc[index].get_pixmap(matrix=fitz.Matrix(used, used))
                 data = pix.tobytes("png")
                 doc.close()
@@ -2719,7 +3328,7 @@ class App(tk.Tk):
 
     def _preview_shown(self):
         """The page is on the canvas: now, and only now, the line can say so."""
-        self._set_status_key("Preview open.", (), OK)
+        pass                     # the picture itself is the confirmation
 
     def _preview_page_event(self, token, panel, index, count, zoom, data, error,
                             key=None):
@@ -2784,8 +3393,13 @@ class App(tk.Tk):
             return vis("%s · %s · %s · %s — الأسئلة: %s"
                        % (subject, year, tr(self.engine.SESSIONS[session][2]),
                           ("ورقة " + paper), questions))
-        return "%s · %s · %s · paper %s — questions: %s" % (
-            subject, year, self.engine.SESSIONS[session][2], paper, questions)
+        extras = getattr(self, "extra_picks", []) or []
+        tail = ""
+        if extras:
+            total = sum(len(one.get("questions") or []) for one in extras)
+            tail = T(" + %d from %d other papers", total, len(extras))
+        return "%s · %s · %s · paper %s — questions: %s%s" % (
+            subject, year, self.engine.SESSIONS[session][2], paper, questions, tail)
 
     def _browse(self):
         chosen = filedialog.askdirectory(parent=self, initialdir=self.outdir.get(),
@@ -2796,11 +3410,199 @@ class App(tk.Tk):
             if label is not None and label.winfo_exists():
                 label.configure(text=chosen)
 
+    def _random_dialog(self):
+        """How many questions, from how many papers, from which sessions."""
+        if not self.subject.get():
+            self._set_status_key("Pick a subject first.", (), WARN)
+            return
+        family = self.base_font[0]
+        window = tk.Toplevel(self)
+        window.title(T("Random exam"))
+        window.configure(bg=PANEL)
+        try:
+            window.transient(self)
+        except Exception:
+            pass
+        window.resizable(False, False)
+        answer = {"go": False}
+        tk.Label(window, text=T("A random exam taken from more than one paper."),
+                 bg=PANEL, fg=INK, anchor=text_anchor(), justify=text_justify(),
+                 wraplength=360, font=(family, 10, "bold")).pack(
+            fill="x", padx=22, pady=(20, 10))
+        form = tk.Frame(window, bg=PANEL)
+        form.pack(fill="x", padx=22)
+        count_var = tk.StringVar(value="10")
+        papers_var = tk.StringVar(value="3")
+        for label, var in (("Questions:", count_var), ("Papers:", papers_var)):
+            line = tk.Frame(form, bg=PANEL)
+            line.pack(fill="x", pady=3)
+            tk.Label(line, text=T(label), bg=PANEL, fg=INK, anchor=text_anchor(),
+                     font=(family, 10)).pack(side=side_start())
+            tk.Entry(line, textvariable=var, width=6, justify="center",
+                     font=(family, 10), relief="flat", bd=0, highlightthickness=1,
+                     highlightbackground=LINE).pack(side=side_end())
+        tk.Label(form, text=T("Sessions:"), bg=PANEL, fg=INK, anchor=text_anchor(),
+                 font=(family, 10)).pack(fill="x", pady=(10, 2))
+        sessions = {}
+        for code in ("M/J", "O/N", "F/M"):
+            var = tk.BooleanVar(value=True)
+            sessions[code] = var
+            CheckRow(form, self.engine.SESSIONS[code][2], var, family).pack(
+                anchor=text_anchor(), fill="x")
+
+        def close(go):
+            answer["go"] = go
+            try:
+                window.grab_release()
+            except Exception:
+                pass
+            window.destroy()
+
+        row = tk.Frame(window, bg=PANEL)
+        row.pack(fill="x", padx=22, pady=(14, 18))
+        PillButton(row, "Cancel", lambda: close(False), kind="ghost", height=30,
+                   font=(family, 10)).pack(side=side_end(), padx=gap(8, 0))
+        PillButton(row, "Start", lambda: close(True), kind="go", height=30,
+                   font=(family, 10, "bold")).pack(side=side_end())
+        window.update_idletasks()
+        try:
+            width = window.winfo_reqwidth()
+            height = window.winfo_reqheight()
+            x = self.winfo_rootx() + max(0, (self.winfo_width() - width) // 2)
+            y = self.winfo_rooty() + max(0, (self.winfo_height() - height) // 3)
+            window.geometry("%dx%d+%d+%d" % (width, height, x, y))
+        except Exception:
+            pass
+        window.protocol("WM_DELETE_WINDOW", lambda: close(False))
+        window.bind("<Escape>", lambda event: close(False))
+        try:
+            window.grab_set()
+        except Exception:
+            pass
+        window.wait_window()
+        if not answer["go"]:
+            return
+        try:
+            count = max(1, min(60, int(count_var.get())))
+        except (TypeError, ValueError):
+            count = 10
+        try:
+            papers = max(1, min(10, int(papers_var.get())))
+        except (TypeError, ValueError):
+            papers = 3
+        picked = [code for code, var in sessions.items() if var.get()]
+        if not picked:
+            self._set_status_key("Pick at least one session.", (), WARN)
+            return
+        self._start_random(count, papers, picked)
+
+    def _start_random(self, count, papers_wanted, sessions):
+        subject = self.subject.get()
+        years = [int(one) for one in (self.years or []) if str(one).isdigit()][:6]
+        if not years and self.year.get():
+            try:
+                years = [int(self.year.get())]
+            except ValueError:
+                years = []
+        if not years:
+            self._set_status_key("Pick a year first, so the papers can be found.", (),
+                                 WARN)
+            return
+        self.loading = True
+        self._set_status_key("Picking a random exam ...", (), ACCENT)
+        self._set_wait("Reading a few papers for the random exam ...")
+        self._sync_wait()
+        token = self.token
+
+        def work():
+            found = []
+            try:
+                pool = []
+                for year in years:
+                    for code in sessions:
+                        try:
+                            codes = list(self.avail.papers(subject, year, code))
+                        except Exception:
+                            codes = []
+                        for paper in codes:
+                            pool.append((year, code, str(paper)))
+                random.shuffle(pool)
+                tried = 0
+                for year, code, paper in pool:
+                    if len(found) >= papers_wanted or tried >= papers_wanted * 3:
+                        break
+                    tried += 1
+                    try:
+                        info = self.engine.read_paper(subject, paper, code, year,
+                                                      self.cache, self.avail,
+                                                      debug=False, progress=False)
+                        parts = self.engine.parts_with_answers(info, self.cache,
+                                                               self.avail)
+                        items = self.engine.available_items(info, parts or {})
+                    except Exception:
+                        continue
+                    if not items:
+                        continue
+                    found.append(dict(subject=subject, paper=paper, session=code,
+                                      year=year, items=list(items)))
+            except Exception:
+                self._log(traceback.format_exc(), "err")
+                found = []
+            self.events.put(("random", (token, found, count)))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _random_event(self, token, found, count):
+        self.loading = False
+        self._sync_wait()
+        if not found:
+            self._set_status_key("No papers came back for a random exam.", (), WARN)
+            return
+        picks = []
+        for entry in found:
+            if len(picks) >= count:
+                break
+            picks.append(dict(subject=entry["subject"], paper=entry["paper"],
+                              session=entry["session"], year=entry["year"],
+                              questions=[random.choice(entry["items"])]))
+        rounds = 0
+        while sum(len(one["questions"]) for one in picks) < count and rounds < count * 10:
+            rounds += 1
+            entry = random.choice(found)
+            target = next((one for one in picks
+                           if (one["paper"], one["session"], one["year"])
+                           == (entry["paper"], entry["session"], entry["year"])),
+                          None)
+            if target is None:
+                target = dict(subject=entry["subject"], paper=entry["paper"],
+                              session=entry["session"], year=entry["year"],
+                              questions=[])
+                picks.append(target)
+            item = random.choice(entry["items"])
+            if item not in target["questions"]:
+                target["questions"].append(item)
+        self.extra_picks = picks
+        total = sum(len(one["questions"]) for one in picks)
+        self._set_status_key("%d questions from %d papers.", (total, len(picks)), OK)
+        self.max_step = max(self.max_step, 5)
+        self.step = 5
+        self._render()
+
     # ------------------------------------------------------------ 6 generate
     def _step_generate(self):
-        card = self._card("Generate", "One button writes the two PDFs.")
-        self._status_label(card.inner, pady=(0, 10))
-        row = tk.Frame(card.inner, bg=PANEL)
+        card = self._card(None, None, fill_height=True)
+        split = tk.Frame(card.inner, bg=PANEL)
+        split.pack(fill="both", expand=True)
+
+        panel_side = tk.Frame(split, bg=PANEL)
+        panel_side.pack(side=side_end(), fill="both", expand=True, padx=gap(12, 0))
+        self.exam_panel = PreviewPanel(panel_side, self, self.base_font[0])
+        self.exam_panel.pack(fill="both", expand=True)
+
+        side = tk.Frame(split, bg=PANEL, width=380)
+        side.pack(side=side_start(), fill="y")
+        side.pack_propagate(False)
+        row = tk.Frame(side, bg=PANEL)
         row.pack(fill="x")
         self.generate_button = PillButton(row, "Generate exam", self._generate,
                                           kind="go", height=46, pad_x=30, radius=9,
@@ -2808,9 +3610,13 @@ class App(tk.Tk):
                                           min_width=210)
         self.generate_button.pack(side=side_start())
         self.generate_button.set_state(not self.busy)
-        self.progress = ProgressBar(card.inner, height=8)
+        self.extra_note = tk.Label(side, text="", bg=PANEL, fg=MUTED,
+                                   anchor=text_anchor(), justify=text_justify(),
+                                   wraplength=340, font=(self.base_font[0], 9))
+        self.extra_note.pack(fill="x", pady=(8, 0))
+        self.progress = ProgressBar(side, height=8)
         self.progress.pack(fill="x", pady=(14, 6))
-        self.log_text = tk.Text(card.inner, height=7, relief="flat", bd=0,
+        self.log_text = tk.Text(side, height=7, relief="flat", bd=0,
                                 font=self.mono_font, bg="#F7F9FB", fg=INK,
                                 highlightthickness=1, highlightbackground=LINE,
                                 wrap="none")
@@ -2821,18 +3627,38 @@ class App(tk.Tk):
         self.log_text.configure(state="disabled")
         for line, tag in self.log_lines:
             self._write_log(line, tag)
-        self.result_label = tk.Label(card.inner, text="", bg=PANEL, fg=OK,
+        self.result_label = tk.Label(side, text="", bg=PANEL, fg=OK,
                                      anchor=text_anchor(), justify=text_justify(),
-                                     wraplength=860,
+                                     wraplength=340,
                                      font=(self.base_font[0], 11, "bold"))
         self.result_label.pack(fill="x", pady=(10, 0))
-        self.files_label = tk.Label(card.inner, text="", bg=PANEL, fg=INK,
-                                    anchor="w", justify="left", font=self.mono_font)
+        self.files_label = tk.Label(side, text="", bg=PANEL, fg=INK,
+                                    anchor="w", justify="left", font=self.mono_font,
+                                    wraplength=340)
         self.files_label.pack(fill="x")
-        self.ok_button = PillButton(card.inner, "OK", self._acknowledge, kind="primary",
+        self.ok_button = PillButton(side, "OK", self._acknowledge, kind="primary",
                                     height=32, pad_x=26,
                                     font=(self.base_font[0], 10, "bold"))
+        self._show_extra_note()
         self._show_result()
+        if self.result:
+            self.exam_panel.show(self.result[0])
+        else:
+            self.exam_panel.hint(T("The exam shows here once it is built."))
+
+    def _show_extra_note(self):
+        label = getattr(self, "extra_note", None)
+        if label is None or not label.winfo_exists():
+            return
+        extras = getattr(self, "extra_picks", []) or []
+        if not extras:
+            label.configure(text="")
+            return
+        total = sum(len(one.get("questions") or []) for one in extras)
+        papers = sorted({(one["year"], one["session"], one["paper"]) for one in extras})
+        label.configure(text=wrap_vis(
+            T("Random exam: %d questions from %d papers.", total, len(papers)),
+            self.base_font[0], 9, 340))
 
     def _generate(self):
         if self.busy:
@@ -2841,7 +3667,7 @@ class App(tk.Tk):
         if not all(key):
             self._set_status_key("Pick a paper first.", (), WARN)
             return
-        if not self.chosen:
+        if not self.chosen and not getattr(self, "extra_picks", None):
             self._set_status_key("Choose at least one question.", (), WARN)
             return
         subject, year, session, paper = key
@@ -2857,6 +3683,7 @@ class App(tk.Tk):
         self.generate_button.set_state(False)
         self.progress.start()
         self._set_status_key("Building ...", (), MUTED)
+        self._set_wait("Building the exam ...")
         include_ms = bool(self.include_ms.get())
         chosen = list(self.chosen)
 
@@ -2876,10 +3703,12 @@ class App(tk.Tk):
                 picked = [item for item in chosen if item in allowed]
                 if not picked:
                     raise RuntimeError("nothing that was chosen is in this paper")
-                pick = dict(subject=subject, paper=paper, year=int(year),
-                            session=session, questions=picked)
+                picks = [dict(subject=subject, paper=paper, year=int(year),
+                              session=session, questions=picked)]
+                for extra in getattr(self, "extra_picks", []) or []:
+                    picks.append(dict(extra))
                 read = {(subject, int(year), session, paper): info}
-                specs = self.engine.merge_picks([pick])
+                specs = self._make_specs(picks)
                 try:
                     self.avail.remember_title(subject, paper, info.get("title"))
                     self.avail.remember_last(subject, int(year), session, paper)
@@ -2894,7 +3723,19 @@ class App(tk.Tk):
                     self.events.put(("log", "Mark scheme written and then removed "
                                             "(the option is off).\n", "warn"))
                     ms_pdf = None
-                self.events.put(("built", (q_pdf, ms_pdf, picked)))
+                pack = ""
+                try:
+                    pieces = [Path(q_pdf)] + ([Path(ms_pdf)] if ms_pdf else [])
+                    target = Path(q_pdf).with_suffix(".zip")
+                    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
+                        for piece in pieces:
+                            z.write(str(piece), piece.name)
+                    pack = str(target)
+                except Exception:
+                    self._log(traceback.format_exc(), "err")
+                    self.events.put(("log", "the zip file could not be written\n",
+                                     "warn"))
+                self.events.put(("built", (q_pdf, ms_pdf, picked, pack)))
             except SystemExit as exc:
                 self.events.put(("failed", str(exc) or "the script stopped"))
             except Exception:
@@ -2903,6 +3744,23 @@ class App(tk.Tk):
                 sys.stdout = original
 
         threading.Thread(target=work, daemon=True).start()
+
+    @staticmethod
+    def _make_specs(picks):
+        """One spec per paper, in the order he arranged, never re-sorted."""
+        specs = []
+        where = {}
+        for pick in picks:
+            key = (pick["subject"], pick["paper"], pick["session"], pick["year"])
+            if key in where:
+                target = specs[where[key]]
+                for item in pick["questions"]:
+                    if item not in target["questions"]:
+                        target["questions"].append(item)
+            else:
+                where[key] = len(specs)
+                specs.append(dict(pick, questions=list(pick["questions"])))
+        return specs
 
     def _count_text(self, questions, items):
         if RTL:
@@ -2915,7 +3773,7 @@ class App(tk.Tk):
             text += " (%d items)" % items
         return text
 
-    def _built_event(self, questions_pdf, ms_pdf, picked):
+    def _built_event(self, questions_pdf, ms_pdf, picked, pack=""):
         key = self._paper_key()
         if all(key):
             self._mark_kept(self.engine.paper_tag(key[0], key[3], key[2],
@@ -2927,15 +3785,21 @@ class App(tk.Tk):
         self.progress.set(1.0)
         self.progress.stop()
         questions = len({item[0] for item in picked})
-        self.result = (str(questions_pdf), str(ms_pdf or ""), questions, len(picked))
+        self.result = (str(questions_pdf), str(ms_pdf or ""), questions, len(picked),
+                       str(pack or ""))
+        panel = getattr(self, "exam_panel", None)
+        if panel is not None and panel.winfo_exists():
+            panel.show(str(questions_pdf))
         self._show_result()
         self._set_status_key("Done. %s.", (self._count_text(questions, len(picked)),), OK)
         files = Path(questions_pdf).parent
         lines = [str(files), Path(questions_pdf).name]
         if ms_pdf:
             lines.append(Path(ms_pdf).name)
+        if pack:
+            lines.append(Path(pack).name)
         message = T("Done. %s.", self._count_text(questions, len(picked)))
-        message += "\n\n" + T("The two files:") + "\n" + "\n".join(lines)
+        message += "\n\n" + T("The files:") + "\n" + "\n".join(lines)
         try:
             show_info(self, message)
         except Exception:
@@ -2979,11 +3843,13 @@ class App(tk.Tk):
             files_label.configure(text="")
             button.pack_forget()
             return
-        questions_pdf, ms_pdf, questions, items = self.result
+        questions_pdf, ms_pdf, questions, items = self.result[:4]
+        pack = self.result[4] if len(self.result) > 4 else ""
         label.configure(text=wrap_vis(T("Done. %s.",
                                         self._count_text(questions, items)),
                                       self.base_font[0], 11, 860))
-        names = [Path(questions_pdf).name] + ([Path(ms_pdf).name] if ms_pdf else [])
+        names = ([Path(pack).name] if pack else [])
+        names += [Path(questions_pdf).name] + ([Path(ms_pdf).name] if ms_pdf else [])
         files_label.configure(text=str(Path(questions_pdf).parent) + "\n"
                               + "\n".join(names))
         button.pack(anchor=text_anchor(), pady=(10, 0))
@@ -3046,6 +3912,14 @@ class App(tk.Tk):
             self._preview_page_event(*event[1])
         elif kind == "preview_file":
             self._preview_file_event(*event[1])
+        elif kind == "combo":
+            self._combo_event(*event[1])
+        elif kind == "wait":
+            self._set_wait(event[1])
+        elif kind == "crop":
+            self._crop_event(*event[1])
+        elif kind == "random":
+            self._random_event(*event[1])
         elif kind == "failed":
             self._failed_event(event[1])
         elif kind == "progress":
@@ -3119,6 +3993,7 @@ class PreviewPanel(tk.Frame):
         self.app = app
         self.family = family
         self.path = None
+        self.crop = None
         self.page = 0
         self.pages = 0
         self.zoom = 1.0
@@ -3150,6 +4025,10 @@ class PreviewPanel(tk.Frame):
         self.fit_button = PillButton(bar, "Fit width", self.fit_width, kind="ghost",
                                      height=24, pad_x=9, font=(self.family, 8))
         self.fit_button.pack(side=side_end(), padx=gap(0, 8), pady=5)
+        self.full_button = PillButton(bar, "Full screen", self._toggle_full,
+                                      kind="ghost", height=24, pad_x=9,
+                                      font=(self.family, 8))
+        self.full_button.pack(side=side_end(), padx=gap(0, 6), pady=5)
         self.zoom_button = PillButton(bar, "+", lambda: self.zoom_by(1), kind="ghost",
                                       height=24, pad_x=9,
                                       font=(self.family, 10, "bold"), translate=False)
@@ -3213,8 +4092,64 @@ class PreviewPanel(tk.Frame):
         self.canvas.yview_scroll(step, "units")
 
     # ---------------- pages
+    def hint(self, text=""):
+        """Nothing to show yet: say what will show here, draw nothing."""
+        self.path = None
+        self.crop = None
+        self.photo = None
+        self.pages = 0
+        self.canvas.delete("page")
+        self.canvas.configure(scrollregion=(0, 0, 1, 1))
+        self.page_label.configure(text="")
+        self.zoom_label.configure(text="")
+        self._idle()
+        if text:
+            self.message.configure(text=text, fg=MUTED)
+
+    def show_crop(self, data, caption, item=None):
+        """One question, cut out of the page: a snippet, not the whole paper."""
+        try:
+            photo = tk.PhotoImage(data=base64.b64encode(data).decode("ascii"))
+        except Exception as exc:
+            self.show_error("the question could not be drawn: %s" % exc)
+            return False
+        self.path = None
+        self.crop = (data, caption, item)
+        self.photo = photo
+        self.pages = 0
+        self.canvas.delete("page")
+        try:
+            spare = self.canvas.winfo_width() - photo.width()
+        except Exception:
+            spare = 0
+        left = max(0, spare // 2) if spare > 0 else 0
+        self.canvas.create_image(left, 0, image=photo, anchor="nw", tags="page")
+        self.canvas.configure(scrollregion=(0, 0, max(photo.width(), left + 1),
+                                            photo.height()))
+        self.canvas.yview_moveto(0)
+        self.canvas.xview_moveto(0)
+        self.page_label.configure(text=caption)
+        self.zoom_label.configure(text="")
+        for button in (self.prev_button, self.next_button, self.zoom_button,
+                       self.zoom_out_button, self.fit_button):
+            try:
+                button.set_state(False)
+            except Exception:
+                pass
+        self._idle()
+        self.hr.delete("all")
+        self.vr.delete("all")
+        return True
+
     def show(self, path):
         path = str(path)
+        self.crop = None
+        for button in (self.prev_button, self.next_button, self.zoom_button,
+                       self.zoom_out_button, self.fit_button):
+            try:
+                button.set_state(True)
+            except Exception:
+                pass
         if path != self.path:
             self.path = path
             self.page = 0
@@ -3241,6 +4176,9 @@ class PreviewPanel(tk.Frame):
             self.fit = False
             self.manual_zoom = True
             self._request()
+
+    def _toggle_full(self):
+        getattr(self.app, "_toggle_full", lambda: None)()
 
     def fit_width(self):
         if not self.path:
@@ -3269,6 +4207,9 @@ class PreviewPanel(tk.Frame):
 
     def _resize_done(self):
         self._resize_job = None
+        if self.crop and not self.path:
+            getattr(self.app, "_render_crop", lambda: None)()
+            return
         if not self.manual_zoom:
             self.fit = True           # a fitted page follows the window by itself
         self.refit()
@@ -3294,8 +4235,8 @@ class PreviewPanel(tk.Frame):
             room = self.canvas.winfo_width()
         except Exception:
             room = 0
-        if self.fit and room < 200:
-            self.after(150, self._request)  # the panel has no width yet: wait a moment
+        if self.fit and (room < 200 or self.canvas.winfo_height() < 120):
+            self.after(150, self._request)  # the panel has no size yet: wait a moment
             return
         key = None if self.fit else (self.path, self.page, round(self.zoom, 2))
         cached = self.app.preview_cache.get(key) if key is not None else None
@@ -3313,7 +4254,9 @@ class PreviewPanel(tk.Frame):
                                 tags="page")
         self.app.start_preview(self, self.path, self.page,
                                None if self.fit else self.zoom,
-                               fit_width=room if self.fit else None)
+                               fit_width=room if self.fit else None,
+                               fit_height=self.canvas.winfo_height()
+                               if self.fit else None)
 
     def draw(self, page, pages, zoom, data):
         """Put the page on the canvas. True only when it is really there."""
@@ -3327,23 +4270,21 @@ class PreviewPanel(tk.Frame):
         self.zoom = float(zoom or self.zoom)
         self.photo = photo
         self.canvas.delete("page")
-        self.canvas.create_image(0, 0, image=photo, anchor="nw", tags="page")
-        self.canvas.configure(scrollregion=(0, 0, photo.width(), photo.height()))
+        # a portrait page in a wide panel sits in the middle, not stuck to one edge
+        try:
+            spare = self.canvas.winfo_width() - photo.width()
+        except Exception:
+            spare = 0
+        left = max(0, spare // 2) if spare > 0 else 0
+        self.canvas.create_image(left, 0, image=photo, anchor="nw", tags="page")
+        self.canvas.configure(scrollregion=(0, 0, max(photo.width(), left + 1),
+                                            photo.height()))
         self.canvas.yview_moveto(0)
         self.canvas.xview_moveto(0)
         self.page_label.configure(text="%d / %d" % (self.page + 1, self.pages))
         self.zoom_label.configure(text="%d%%" % int(round(self.zoom * 100)))
         self._idle()
         self._draw_rulers()
-        if self.fit:
-            # the picture came back at some zoom: make sure it fills the panel now
-            page_width = photo.width() / max(0.01, self.zoom)
-            target = max(0.5, min(3.0, round(max(200, self.canvas.winfo_width() - 24)
-                                         / page_width, 2)))
-            if abs(target - self.zoom) > 0.03:
-                self.zoom = target
-                self.after(30, lambda: self.app.start_preview(self, self.path,
-                                                              self.page, target))
         return True
 
     def show_error(self, detail):
