@@ -11,7 +11,7 @@
 #    2) يشوف PyMuPDF مسطّبة ولا لأ  (python -c "import fitz")
 #       مسطّبة -> بيعدّي على طول من غير أي تنزيل
 #       مش مسطّبة -> بيسطّبها مرة واحدة بس
-#    3) ينزّل cambridge_pack_gui.py و Run-Cambridge-Pack.bat لو مش موجودين
+#    3) ينزّل الواجهة والسكربت الأصلي والـbat لو مش موجودين
 #    4) يفتح الواجهة، ولو حصل خطأ بيستنى ضغطة زرار قبل ما يقفل
 # =====================================================================
 
@@ -25,6 +25,7 @@ try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
 # ---------------------------------------------------------------------
 $RepoRaw = 'https://raw.githubusercontent.com/Sudabox/cambridge-paper-pack/main'
 $GuiFile = 'cambridge_pack_gui.py'
+$EngineFile = 'cambridge_question_pack.py'
 $BatFile = 'Run-Cambridge-Pack.bat'
 
 # ---------------------------------------------------------------------
@@ -116,15 +117,21 @@ function Get-RepoFile($name) {
 Get-RepoFile $GuiFile
 Get-RepoFile $BatFile
 
-# السكربت الأصلي v6.9 لازم يبقى في نفس الفولدر — الواجهة بتلاقيه لوحدها
+# السكربت الأصلي v6.9 — لو فيه نسخة موجودة أصلاً (بأي اسم فيه رقم نسخة)
+# مش بننزّل حاجة، عشان منغطّيش على نسخة أحدث عنده
 $engine = Get-ChildItem -LiteralPath $Work -Filter 'cambridge_question_pack*.py' -File -ErrorAction SilentlyContinue
 if (-not $engine) {
-    Write-Host ""
-    Write-Host "مش لاقي cambridge_question_pack*.py في الفولدر ده:" -ForegroundColor Yellow
-    Write-Host "    $Work" -ForegroundColor Yellow
-    Write-Host "حطّ السكربت الأصلي (v6.9) جنب الواجهة وشغّل تاني." -ForegroundColor Yellow
-    Write-Host "(الواجهة هتفتح، بس مفيش حاجة تشتغل عليها.)" -ForegroundColor DarkGray
+    Get-RepoFile $EngineFile
+    $engine = Get-ChildItem -LiteralPath $Work -Filter 'cambridge_question_pack*.py' -File -ErrorAction SilentlyContinue
 }
+if (-not $engine) {
+    Stop-WithMessage @"
+مش لاقي السكربت الأصلي (cambridge_question_pack*.py) في الفولدر ده:
+    $Work
+جرّب تشغّل السطر تاني، ولو المشكلة فضلت نزّل الملف من الريبو وحطّه جنب الواجهة.
+"@
+}
+Write-Host ("المحرّك: " + $engine[0].Name) -ForegroundColor DarkGray
 
 # ---------------------------------------------------------------------
 # 4) التشغيل

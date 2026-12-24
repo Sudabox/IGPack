@@ -17,7 +17,7 @@
 | الملف | إيه هو |
 |---|---|
 | `cambridge_pack_gui.py` | الواجهة (tkinter، مدمج في بايثون) |
-| `cambridge_question_pack.py` | السكربت الأصلي v6.9 — **لازم يبقى في نفس الفولدر** |
+| `cambridge_question_pack.py` | السكربت الأصلي v6.9 — بينزل معاهم من الريبو |
 | `Run-Cambridge-Pack.bat` | التشغيل بدبل كليك على ويندوز |
 | `run.ps1` | التشغيل بسطر واحد من الإنترنت (زي WinUtil) |
 | `README.md` | الورقة دي |
@@ -35,12 +35,11 @@ irm https://raw.githubusercontent.com/Sudabox/cambridge-paper-pack/main/run.ps1 
 
 السطر بينزّل `run.ps1` ويشغّله على طول. السكربت بيتأكد من بايثون، ويشوف PyMuPDF
 مسطّبة ولا لأ (موجودة -> بيعدّي على طول، مش موجودة -> بيسطّبها مرة واحدة)، وينزّل
-`cambridge_pack_gui.py` و `Run-Cambridge-Pack.bat` في فولدر
-`%LOCALAPPDATA%\CambridgePack`، وبعدين بيفتح الواجهة.
+الواجهة والسكربت الأصلي والـbat في فولدر `%LOCALAPPDATA%\CambridgePack`، وبعدين
+بيفتح الواجهة. يعني السطر لوحده كافي على أي جهاز — مفيش حاجة تتنقل بالإيد.
 
-> السكربت الأصلي `cambridge_question_pack.py` (v6.9) مش بينزل من النت — لازم يبقى
-> جنب الواجهة في نفس الفولدر. أسهل طريقة إنك تستخدم `Run-Cambridge-Pack.bat` على
-> جهازك بدل اللينك.
+> لو عندك نسخة من `cambridge_question_pack*.py` في الفولدر أصلاً، السطر مش بيغطّي
+> عليها؛ بيستخدم اللي موجود.
 
 ## المتطلبات (مرة واحدة)
 
