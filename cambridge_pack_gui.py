@@ -33,7 +33,7 @@ import tkinter.font as tkfont
 from tkinter import filedialog, messagebox, ttk
 
 APP_TITLE = "PastPack"
-APP_VERSION = "1.11"
+APP_VERSION = "1.12"
 
 
 def utf8_streams():
@@ -776,6 +776,45 @@ def rounded_points(x1, y1, x2, y2, radius, steps=7):
     return points
 
 
+def mix(colour_a, colour_b, amount):
+    """Blend two #rrggbb colours: 0 is the first one, 1 is the second."""
+    amount = max(0.0, min(1.0, float(amount)))
+    try:
+        a = colour_a.lstrip("#")
+        b = colour_b.lstrip("#")
+        out = []
+        for i in (0, 2, 4):
+            first = int(a[i:i + 2], 16)
+            second = int(b[i:i + 2], 16)
+            out.append(int(first + (second - first) * amount))
+        return "#%02X%02X%02X" % tuple(out)
+    except Exception:
+        return colour_b if amount >= 0.5 else colour_a
+
+
+def fit_text(text, font, max_width, floor=7):
+    """The same words in the largest size that still fits: shrink, then ellipsis."""
+    text = str(text)
+    family = font[0]
+    size = int(font[1]) if len(font) > 1 else 9
+    extra = tuple(font[2:])
+    weight = "bold" if "bold" in extra else "normal"
+    try:
+        probe = tkfont.Font(family=family, size=size, weight=weight)
+    except Exception:
+        return text, font
+    while size > floor and probe.measure(text) > max_width:
+        size -= 1
+        probe.configure(size=size)
+    new_font = (family, size) + extra
+    if probe.measure(text) <= max_width:
+        return text, new_font
+    cut = text
+    while cut and probe.measure(cut + "\u2026") > max_width:
+        cut = cut[:-1]
+    return ((cut + "\u2026") if cut else ""), new_font
+
+
 def rounded_rect(canvas, x1, y1, x2, y2, radius, fill, outline="", width=1, tags=""):
     return canvas.create_polygon(rounded_points(x1, y1, x2, y2, radius),
                                  fill=fill, outline=outline, width=width,
@@ -882,9 +921,10 @@ class PillButton(tk.Canvas):
         measured = tkfont.Font(font=self._font).measure(self.text) + 2 * pad_x
         super().__init__(parent, width=max(min_width, measured), height=height,
                          bg=parent["bg"], highlightthickness=0, bd=0, cursor="hand2")
-        self.bind("<Configure>", lambda event: self._paint(False))
-        self.bind("<Enter>", lambda event: self._paint(self._enabled))
-        self.bind("<Leave>", lambda event: self._paint(False))
+        self._level = 0.0
+        self.bind("<Configure>", lambda event: self._draw())
+        self.bind("<Enter>", lambda event: self._fade(1.0))
+        self.bind("<Leave>", lambda event: self._fade(0.0))
         self.bind("<Button-1>", self._press)
         self.bind("<ButtonRelease-1>", self._release)
 
@@ -923,19 +963,56 @@ class PillButton(tk.Canvas):
         if self._enabled and self.command:
             self.command()
 
+    def _fade(self, target):
+        """The button warms up under the mouse instead of snapping to a colour."""
+        if not self._enabled:
+            return
+        self._target = float(target)
+        if getattr(self, "_fading", False):
+            return
+        self._fading = True
+        self._tick()
+
+    def _tick(self):
+        if not self.winfo_exists():
+            return
+        target = getattr(self, "_target", 0.0)
+        level = getattr(self, "_level", 0.0)
+        if abs(target - level) <= 0.25:
+            self._level = target
+            self._fading = False
+            self._draw()
+            return
+        self._level = round(level + (0.25 if target > level else -0.25), 2)
+        self._draw()
+        try:
+            self.after(16, self._tick)
+        except Exception:
+            self._fading = False
+
     def _paint(self, hover):
+        self._level = 1.0 if (hover and self._enabled) else 0.0
+        self._draw()
+
+    def _draw(self):
         self.delete("all")
         width = max(self.winfo_width(), self.winfo_reqwidth())
         height = max(self.winfo_height(), self.winfo_reqheight())
+        level = getattr(self, "_level", 0.0)
         if not self._enabled:
             fill = "#EDF0F4"
             fore = "#A7B0BA"
         else:
-            fill = self.hover if hover else self.fill
+            fill = mix(self.fill, self.hover, level)
             fore = self.fore
+            if level > 0.05 and self.fill == "#FFFFFF":
+                rounded_rect(self, 0.5, 0.5, width - 0.5, height - 0.5,
+                             self.radius + 1, "",
+                             mix(PANEL, ACCENT, 0.25 * level), 1)
         rounded_rect(self, 0.5, 0.5, width - 0.5, height - 0.5, self.radius, fill)
-        self.create_text(width / 2.0, height / 2.0, text=self.text, fill=fore,
-                         font=self._font)
+        text, font = fit_text(self.text, self._font, max(24, width - 10))
+        self.create_text(width / 2.0, height / 2.0, text=text, fill=fore,
+                         font=font)
 
 
 class NavItem(tk.Frame):
@@ -1413,7 +1490,32 @@ class TileButton(tk.Canvas):
         if self._dead:
             return
         self._hover = bool(on)
+        self._fade(1.0 if on else 0.0)
+
+    def _fade(self, target):
+        """Light the card up over a few frames, and let it cool down again."""
+        self._target = float(target)
+        if getattr(self, "_fading", False):
+            return
+        self._fading = True
+        self._tick()
+
+    def _tick(self):
+        if not self.winfo_exists():
+            return
+        target = getattr(self, "_target", 0.0)
+        level = getattr(self, "_level", 0.0)
+        if abs(target - level) <= 0.2:
+            self._level = target
+            self._fading = False
+            self._paint()
+            return
+        self._level = round(level + (0.2 if target > level else -0.2), 2)
         self._paint()
+        try:
+            self.after(18, self._tick)
+        except Exception:
+            self._fading = False
 
     def set_dead(self, dead):
         """Tried before and nothing was there: grey, and it stays grey."""
@@ -1433,20 +1535,34 @@ class TileButton(tk.Canvas):
         self.delete("all")
         width = max(self.winfo_width(), self.winfo_reqwidth())
         height = max(self.winfo_height(), self.winfo_reqheight())
+        level = getattr(self, "_level", 0.0)
         if self._dead:
             fill, line, fore = "#F1F4F6", "#DFE6EC", "#A9B4BE"
         elif self._active:
             fill, line, fore = ACCENT_SOFT, ACCENT, ACCENT_DK
-        elif self._hover:
-            fill, line, fore = "#F6FBFA", ACCENT, ACCENT_DK
         else:
-            fill, line, fore = "#FFFFFF", LINE, INK
-        rounded_rect(self, 0.5, 0.5, width - 0.5, height - 0.5, 10, fill, line, 1)
-        self.create_text(width / 2.0, height / 2.0 - (7 if self.sub else 0),
-                         text=self.text, fill=fore, font=self._font)
+            fill = mix("#FFFFFF", "#E9F6F4", level)
+            line = mix(LINE, ACCENT, level)
+            fore = mix(INK, ACCENT_DK, level)
+        if level > 0 and not self._dead and not self._active:
+            # the halo: two faint rings just outside the card, so it looks lit
+            rounded_rect(self, 0.5, 0.5, width - 0.5, height - 0.5, 12, "",
+                         mix(PANEL, ACCENT, 0.10 * level), 2)
+            rounded_rect(self, 1.2, 1.2, width - 1.2, height - 1.2, 11, "",
+                         mix(PANEL, ACCENT, 0.22 * level), 1)
+        rounded_rect(self, 2.5, 2.5, width - 2.5, height - 2.5, 9, fill, line,
+                     1 + 0.7 * level)
+        inner = max(40, width - 26)
+        text, font = fit_text(self.text, self._font, inner)
         if self.sub:
-            self.create_text(width / 2.0, height / 2.0 + 13, text=self.sub,
-                             fill=MUTED, font=(self._font[0], 8))
+            sub_font = (self._font[0], max(8, int(font[1]) - 4))
+            sub, sub_font = fit_text(self.sub, sub_font, inner)
+        self.create_text(width / 2.0, height / 2.0 - (7 if self.sub else 0),
+                         text=text, fill=fore, font=font)
+        if self.sub:
+            self.create_text(width / 2.0, height / 2.0 + 13, text=sub,
+                             fill=mix(MUTED, ACCENT_DK, level * 0.5),
+                             font=sub_font)
 
 
 class TileScroll(tk.Frame):
@@ -1690,10 +1806,14 @@ class App(tk.Tk):
                                           "IBM Plex Sans Arabic", "Segoe UI",
                                           "DejaVu Sans", "Helvetica"),
                                    "TkDefaultFont")
+        self.latin_font = pick_font(self, ("Segoe UI Variable Display",
+                                           "Segoe UI Semibold", "Segoe UI",
+                                           "Calibri", "DejaVu Sans"),
+                                    "TkDefaultFont")
         self.mono_font = pick_font(self, ("Consolas", "Cascadia Mono", "DejaVu Sans Mono",
                                           "Courier New"), "TkFixedFont")
         global NATIVE_RTL
-        NATIVE_RTL = detect_native_rtl(self.base_font[0])
+        NATIVE_RTL = detect_native_rtl(self.ui_family())
 
         self._build()
         self._remember()
@@ -1718,13 +1838,13 @@ class App(tk.Tk):
         words = tk.Frame(brand, bg=SIDEBAR)
         words.pack(side=side_start(), pady=(22, 0))
         tk.Label(words, text=APP_TITLE, bg=SIDEBAR, fg="#FFFFFF",
-                 font=(self.base_font[0], 12, "bold"), anchor="w").pack(fill="x")
+                 font=(self.ui_family(), 12, "bold"), anchor="w").pack(fill="x")
         tk.Label(words, text=T("Cambridge past papers"), bg=SIDEBAR, fg=SIDE_TEXT,
-                 font=(self.base_font[0], 8), anchor="w").pack(fill="x")
+                 font=(self.ui_family(), 8), anchor="w").pack(fill="x")
 
         self.step_items = []
         for index, name in enumerate(self.STEPS):
-            item = StepItem(self.side, index + 1, name, self.base_font[0],
+            item = StepItem(self.side, index + 1, name, self.ui_family(),
                             lambda i=index: self._jump(i))
             item.pack(fill="x")
             self.step_items.append(item)
@@ -1732,14 +1852,14 @@ class App(tk.Tk):
         foot = tk.Frame(self.side, bg=SIDEBAR)
         foot.pack(side="bottom", fill="x", pady=14)
         self.cache_label = tk.Label(foot, text="", bg=SIDEBAR, fg="#7C8A97",
-                                    font=(self.base_font[0], 8),
+                                    font=(self.ui_family(), 8),
                                     anchor=text_anchor(), cursor="hand2",
                                     justify=text_justify(), wraplength=168)
         self.cache_label.pack(fill="x", padx=16, pady=(0, 4))
         self.cache_label.bind("<Button-1>", lambda event: self._cache_dialog())
         version = "engine v%s" % getattr(self.engine, "VERSION", "6.9")
         tk.Label(foot, text=version, bg=SIDEBAR, fg="#6C7A89",
-                 font=(self.base_font[0], 8), anchor="w").pack(fill="x", padx=16)
+                 font=(self.ui_family(), 8), anchor="w").pack(fill="x", padx=16)
 
         right = tk.Frame(self, bg=BG)
         right.pack(side=side_start(), fill="both", expand=True)
@@ -1749,12 +1869,12 @@ class App(tk.Tk):
         titles = tk.Frame(head, bg=BG)
         titles.pack(side=side_start(), fill="x", expand=True)
         self.title_label = tk.Label(titles, text="", bg=BG, fg=INK,
-                                    font=(self.base_font[0], 17, "bold"),
+                                    font=(self.ui_family(), 17, "bold"),
                                     anchor=text_anchor())
         self.title_label.pack(fill="x")
         self.subtitle_label = tk.Label(titles, text="", bg=BG, fg=MUTED,
                                        anchor=text_anchor(), justify=text_justify(),
-                                       font=(self.base_font[0], 10))
+                                       font=(self.ui_family(), 10))
         self.subtitle_label.pack(fill="x", pady=(2, 0))
         self.crumb_frame = tk.Frame(titles, bg=BG)
         self.crumb_frame.pack(fill="x", pady=(6, 0))
@@ -1762,10 +1882,10 @@ class App(tk.Tk):
         corner.pack(side=side_end(), anchor="n")
         self.lang_button = PillButton(corner, "English" if self.lang == "ar" else "عربي",
                                       self.toggle_language, kind="quiet", height=28,
-                                      font=(self.base_font[0], 9), translate=False)
+                                      font=(self.ui_family(), 9), translate=False)
         self.lang_button.pack(side=side_end())
         tk.Label(corner, text="v%s" % APP_VERSION, bg=BG, fg=MUTED,
-                 font=(self.base_font[0], 8)).pack(side=side_end(), padx=gap(0, 8))
+                 font=(self.ui_family(), 8)).pack(side=side_end(), padx=gap(0, 8))
 
         line = tk.Frame(right, bg=LINE, height=1)
         line.pack(fill="x", side="bottom")
@@ -1779,13 +1899,13 @@ class App(tk.Tk):
         self.foot_mid = tk.Frame(self.foot, bg=PANEL)
         self.back_button = PillButton(self.foot_mid, "Back", self._back, kind="ghost",
                                       height=38, pad_x=24,
-                                      font=(self.base_font[0], 12))
+                                      font=(self.ui_family(), 12))
         self.next_button = PillButton(self.foot_mid, "Next", self._next,
                                       kind="primary", height=38, pad_x=34,
-                                      font=(self.base_font[0], 12, "bold"))
+                                      font=(self.ui_family(), 12, "bold"))
         self.hint_label = tk.Label(self.foot, text="", bg=PANEL, fg=MUTED,
                                    anchor="center", justify="center",
-                                   font=(self.base_font[0], 9))
+                                   font=(self.ui_family(), 9))
 
     # ------------------------------------------------------------ helpers
     def _card(self, title, subtitle=None, fill_height=False):
@@ -1796,12 +1916,12 @@ class App(tk.Tk):
             card.pack(fill="x", pady=(0, 12))
         if title:
             tk.Label(card.inner, text=T(title), bg=PANEL, fg=INK,
-                     font=(self.base_font[0], 12, "bold"),
+                     font=(self.ui_family(), 12, "bold"),
                      anchor=text_anchor()).pack(fill="x")
         if subtitle:
             tk.Label(card.inner, text=T(subtitle), bg=PANEL, fg=MUTED,
                      anchor=text_anchor(), justify=text_justify(),
-                     font=(self.base_font[0], 9)).pack(fill="x", pady=(1, 4))
+                     font=(self.ui_family(), 9)).pack(fill="x", pady=(1, 4))
         self._status_label(card.inner)          # what is happening comes first
         self.wait_area = tk.Frame(card.inner, bg=PANEL, height=30)
         self.wait_area.pack(fill="x")           # room for the waiting animation
@@ -1810,7 +1930,7 @@ class App(tk.Tk):
                                      highlightthickness=0, bd=0)
         self.wait_label = tk.Label(self.wait_area, text="", bg=PANEL, fg=MUTED,
                                    anchor=text_anchor(),
-                                   font=(self.base_font[0], 9))
+                                   font=(self.ui_family(), 9))
         self._wait_running = False
         self._sync_wait()
         return card
@@ -1827,7 +1947,7 @@ class App(tk.Tk):
         self.status_label = tk.Label(parent, text=self._status_text(), bg=PANEL,
                                      fg=self.status_fg, anchor=text_anchor(),
                                      justify=text_justify(),
-                                     font=(self.base_font[0], 9))
+                                     font=(self.ui_family(), 9))
         self.status_label.pack(fill="x", pady=pady)
         return self.status_label
 
@@ -2113,7 +2233,7 @@ class App(tk.Tk):
             (T("Paper %s", self.paper.get()) if self.paper.get() else T("Paper"),
              2, bool(self.paper.get())),
         )
-        family = self.base_font[0]
+        family = self.ui_family()
         for position, (text, step, picked) in enumerate(parts):
             if position:
                 tk.Label(frame, text="  /  ", bg=BG, fg="#AEB9C3",
@@ -2185,6 +2305,12 @@ class App(tk.Tk):
             self.hint_label.pack(side=side_start(), padx=gap(18, 18))
 
     # ------------------------------------------------------------ cache
+    def ui_family(self):
+        """The face the interface draws with: clean Latin in English, Arabic otherwise."""
+        if getattr(self, "lang", "ar") == "en":
+            return getattr(self, "latin_font", self.base_font)[0]
+        return self.base_font[0]
+
     def _bring_old_papers(self, engine):
         """Papers a previous version downloaded are copied in, never thrown away."""
         try:
@@ -2249,7 +2375,7 @@ class App(tk.Tk):
         else:
             text = "Cache: %d paper%s · %.1f MB" % (
                 count, "" if count == 1 else "s", megabytes)
-        label.configure(text=wrap_vis(vis(text), self.base_font[0], 8, 168))
+        label.configure(text=wrap_vis(vis(text), self.ui_family(), 8, 168))
 
     def _mark_kept(self, tag):
         if not tag:
@@ -2400,7 +2526,7 @@ class App(tk.Tk):
     # ------------------------------------------------------------ 1 subject
     def _step_subject(self):
         card = self._card(None, None, fill_height=True)   # the step header says it
-        self.subject_scroll = TileScroll(card.inner, tile_width=230)
+        self.subject_scroll = TileScroll(card.inner, tile_width=235)
         self.subject_scroll.pack(fill="both", expand=True)
         self.subject_tiles = {}
         self.subject_codes = sorted(self.engine.SUBJECTS)
@@ -2408,8 +2534,8 @@ class App(tk.Tk):
             entry = self.engine.SUBJECTS[code]
             name = entry if isinstance(entry, str) else entry[0]
             tile = TileButton(self.subject_scroll.inner, code,
-                              lambda c=code: self._pick_subject(c), height=88,
-                              min_width=210, font=(self.base_font[0], 13, "bold"),
+                              lambda c=code: self._pick_subject(c), height=92,
+                              min_width=210, font=(self.ui_family(), 15, "bold"),
                               sub=name)
             self.subject_tiles[code] = tile
             self.subject_scroll.add(tile)
@@ -2453,7 +2579,7 @@ class App(tk.Tk):
         # the session cards come first: three of them, always in view
         grid.columnconfigure(0, weight=1)
         tk.Label(grid, text=T("Session"), bg=PANEL, fg=INK, anchor=text_anchor(),
-                 font=(self.base_font[0], 10, "bold")).grid(row=0, column=0,
+                 font=(self.ui_family(), 10, "bold")).grid(row=0, column=0,
                                                             sticky="ew")
         sessions_box = tk.Frame(grid, bg=PANEL)
         sessions_box.grid(row=1, column=0, sticky="nsew", pady=(4, 0))
@@ -2468,10 +2594,10 @@ class App(tk.Tk):
         for code in self.session_codes:
             tile = TileButton(sessions_box, T(self.engine.SESSIONS[code][2]),
                               lambda c=code: self._pick_session(c), height=104,
-                              min_width=240, font=(self.base_font[0], 12))
+                              min_width=240, font=(self.ui_family(), 13))
             self.session_tiles[code] = tile
         tk.Label(grid, text=T("Year"), bg=PANEL, fg=INK, anchor=text_anchor(),
-                 font=(self.base_font[0], 10, "bold")).grid(row=2, column=0,
+                 font=(self.ui_family(), 10, "bold")).grid(row=2, column=0,
                                                             sticky="ew",
                                                             pady=(12, 0))
         self.years_scroll = TileScroll(grid, tile_width=190)
@@ -2485,11 +2611,11 @@ class App(tk.Tk):
         for year in self.years:
             tile = TileButton(years_box, year, lambda y=year: self._pick_year(y),
                               height=84, min_width=200,
-                              font=(self.base_font[0], 12, "bold"))
+                              font=(self.ui_family(), 13, "bold"))
             self.year_tiles[year] = tile
         tk.Label(grid, text=T("A card that was grey was tried and had no exam."),
                  bg=PANEL, fg=MUTED, anchor=text_anchor(), justify=text_justify(),
-                 wraplength=520, font=(self.base_font[0], 9)).grid(row=4, column=0,
+                 wraplength=520, font=(self.ui_family(), 9)).grid(row=4, column=0,
                                                                    sticky="ew",
                                                                    pady=(8, 0))
 
@@ -2522,7 +2648,7 @@ class App(tk.Tk):
         self._paint_tiles()
         self.retry_year_button = PillButton(card.inner, "Check again",
                                             self._check_combo, kind="ghost",
-                                            height=28, font=(self.base_font[0], 9))
+                                            height=28, font=(self.ui_family(), 9))
 
     def _paint_tiles(self):
         years = getattr(self, "year_tiles", None) or {}
@@ -2779,7 +2905,7 @@ class App(tk.Tk):
         label = self.engine.SESSIONS.get(self.session.get(), ("", "", ""))[2]
         self.paper_heading = tk.Label(
             grid, text=T("%s  ·  %s", self.year.get(), T(label)), bg=PANEL, fg=INK,
-            anchor=text_anchor(), font=(self.base_font[0], 11, "bold"))
+            anchor=text_anchor(), font=(self.ui_family(), 11, "bold"))
         self.paper_heading.pack(fill="x", pady=(0, 6))
         self.paper_scroll = TileScroll(grid, tile_width=210)
         self.paper_scroll.pack(fill="both", expand=True)
@@ -2794,12 +2920,12 @@ class App(tk.Tk):
         self.papers_panel = None
         self.preview_button = None
         self.undo_button = PillButton(row, "Undo", self._undo_paper, kind="ghost",
-                                      height=28, font=(self.base_font[0], 9))
+                                      height=28, font=(self.ui_family(), 9))
         self.undo_button.set_state(bool(self.paper.get()))
         self.undo_button.pack(side=side_start())
         self.retry_paper_button = PillButton(row, "Check again", self._check_combo,
                                              kind="ghost", height=28,
-                                             font=(self.base_font[0], 9))
+                                             font=(self.ui_family(), 9))
         if not self.papers.get(self.session.get()):
             self._check_combo()
 
@@ -2816,13 +2942,13 @@ class App(tk.Tk):
         codes = [str(one) for one in (self.papers or {}).get(self.session.get()) or []]
         if not codes:
             tk.Label(box, text=T("No papers here yet."), bg=PANEL, fg=MUTED,
-                     anchor=text_anchor(), font=(self.base_font[0], 9)).pack(
+                     anchor=text_anchor(), font=(self.ui_family(), 9)).pack(
                 fill="x", pady=10)
             return
         for code in codes:
             tile = TileButton(box, T("Paper %s", code),
                               lambda c=code: self._pick_paper(c), height=78,
-                              min_width=200, font=(self.base_font[0], 11, "bold"))
+                              min_width=200, font=(self.ui_family(), 12, "bold"))
             self.paper_tiles[code] = tile
             if scroll is not None:
                 scroll.add(tile)
@@ -2889,16 +3015,16 @@ class App(tk.Tk):
             codes = self.papers.get(code)
             if self.loading and not codes:
                 tk.Label(body, text="...", bg="#F7F9FB", fg=MUTED,
-                         font=(self.base_font[0], 9)).pack(pady=10)
+                         font=(self.ui_family(), 9)).pack(pady=10)
                 continue
             if not codes:
                 header.configure(fg="#9AA5B1")
                 tk.Label(body, text=wrap_vis(T("No papers in this session."),
-                                             self.base_font[0], 9, 210),
+                                             self.ui_family(), 9, 210),
                          bg="#F7F9FB",
                          fg="#9AA5B1", justify=text_justify(),
                          wraplength=210, anchor=text_anchor(),
-                         font=(self.base_font[0], 9)).pack(fill="x", pady=12, padx=10)
+                         font=(self.ui_family(), 9)).pack(fill="x", pady=12, padx=10)
                 continue
             for paper in codes:
                 selected = (code == self.session.get()
@@ -2908,7 +3034,7 @@ class App(tk.Tk):
                 line.pack(fill="x")
                 label = tk.Label(line, text=T("Paper %s", paper), bg=bg, fg=INK,
                                  anchor=text_anchor(),
-                                 font=(self.base_font[0], 10,
+                                 font=(self.ui_family(), 10,
                                        "bold" if selected else "normal"))
                 label.pack(side=side_start(), fill="x", expand=True, padx=gap(10, 4),
                            pady=6)
@@ -2916,7 +3042,7 @@ class App(tk.Tk):
                                     lambda s=code, p=paper: self._select_paper(s, p),
                                     kind="primary" if not selected else "ghost",
                                     height=24, pad_x=10,
-                                    font=(self.base_font[0], 8))
+                                    font=(self.ui_family(), 8))
                 button.set_state(not selected)
                 button.pack(side=side_end(), padx=gap(0, 8), pady=5)
                 self.paper_rows[(code, str(paper))] = (line, label, button)
@@ -3021,7 +3147,7 @@ class App(tk.Tk):
 
         paper_side = tk.Frame(split, bg=PANEL)
         paper_side.pack(side=side_end(), fill="both", expand=True, padx=gap(12, 0))
-        self.preview_panel = PreviewPanel(paper_side, self, self.base_font[0])
+        self.preview_panel = PreviewPanel(paper_side, self, self.ui_family())
         self.preview_panel.pack(fill="both", expand=True)
 
         side = tk.Frame(split, bg=PANEL, width=340)
@@ -3043,7 +3169,7 @@ class App(tk.Tk):
         self.q_hint = tk.Label(side, text=T("Pick a question to see it, then add it"),
                                bg=PANEL, fg=MUTED, anchor=text_anchor(),
                                justify=text_justify(), wraplength=220,
-                               font=(self.base_font[0], 8))
+                               font=(self.ui_family(), 8))
         self.q_hint.pack(fill="x")
         self.q_entry = tk.Entry(side, textvariable=self.q_text, font=self.base_font,
                                 relief="flat", bd=0, highlightthickness=1,
@@ -3071,31 +3197,31 @@ class App(tk.Tk):
         self.q_list.bind("<Down>", lambda event: self._on_q_move(1))
 
         self.add_button = PillButton(side, "Add", self._add_highlighted, kind="primary",
-                                     height=26, font=(self.base_font[0], 9))
+                                     height=26, font=(self.ui_family(), 9))
         self.add_button.pack(fill="x", pady=(6, 0))
         self.add_button.set_state(False)
         self.random_button = PillButton(side, "Random exam", self._random_dialog,
                                         kind="ghost", height=26,
-                                        font=(self.base_font[0], 9))
+                                        font=(self.ui_family(), 9))
         self.random_button.pack(fill="x", pady=(4, 0))
 
         tk.Label(side, text=T("Chosen questions"), bg=PANEL, fg=INK,
-                 anchor=text_anchor(), font=(self.base_font[0], 10, "bold")).pack(
+                 anchor=text_anchor(), font=(self.ui_family(), 10, "bold")).pack(
             fill="x", pady=(10, 2))
         outer, inner = self._scroll_area(side, 84, 300)
         outer.pack(fill="both", expand=True)
         self.chosen_box = inner
         self.chosen_count = tk.Label(side, text="", bg=PANEL, fg=INK,
                                      anchor=text_anchor(),
-                                     font=(self.base_font[0], 10, "bold"))
+                                     font=(self.ui_family(), 10, "bold"))
         self.chosen_count.pack(fill="x", pady=(4, 0))
         self.q_error_label = tk.Label(side, text="", bg=PANEL, fg=ERR,
                                       anchor=text_anchor(), justify=text_justify(),
-                                      wraplength=330, font=(self.base_font[0], 9))
+                                      wraplength=330, font=(self.ui_family(), 9))
         self.q_error_label.pack(fill="x", pady=(4, 0))
         self.retry_paper_read = PillButton(side, "Retry", self._start_paper_read,
                                            kind="ghost", height=28,
-                                           font=(self.base_font[0], 9))
+                                           font=(self.ui_family(), 9))
         self._status_label(card.inner)
         self._draw_q_list()
         self._show_chosen()
@@ -3379,27 +3505,27 @@ class App(tk.Tk):
             child.destroy()
         if not self.chosen:
             tk.Label(box, text=T("Nothing chosen yet."), bg="#F7F9FB", fg=MUTED,
-                     anchor=text_anchor(), font=(self.base_font[0], 9)).pack(
+                     anchor=text_anchor(), font=(self.ui_family(), 9)).pack(
                 fill="x", padx=10, pady=8)
         for position, item in enumerate(self.chosen):
             row = tk.Frame(box, bg="#F7F9FB")
             row.pack(fill="x", padx=6, pady=1)
             tk.Label(row, text=self._token(item), bg="#F7F9FB", fg=INK,
                      anchor=text_anchor(),
-                     font=(self.base_font[0], 10)).pack(side=side_start(), fill="x",
+                     font=(self.ui_family(), 10)).pack(side=side_start(), fill="x",
                                                         expand=True, padx=gap(6, 0))
             PillButton(row, "\u00d7", lambda one=item: self._remove_item(one),
                        kind="ghost", height=20, pad_x=7, radius=4,
-                       font=(self.base_font[0], 9)).pack(side=side_end())
+                       font=(self.ui_family(), 9)).pack(side=side_end())
             if position < len(self.chosen) - 1:
                 PillButton(row, "\u2193", lambda p=position: self._move_item(p, 1),
                            kind="ghost", height=20, pad_x=7, radius=4,
-                           font=(self.base_font[0], 9),
+                           font=(self.ui_family(), 9),
                            translate=False).pack(side=side_end(), padx=gap(2, 0))
             if position > 0:
                 PillButton(row, "\u2191", lambda p=position: self._move_item(p, -1),
                            kind="ghost", height=20, pad_x=7, radius=4,
-                           font=(self.base_font[0], 9),
+                           font=(self.ui_family(), 9),
                            translate=False).pack(side=side_end(), padx=gap(2, 0))
         count = getattr(self, "chosen_count", None)
         if count is not None and count.winfo_exists():
@@ -3411,7 +3537,7 @@ class App(tk.Tk):
             count.configure(text=text, fg=INK if self.chosen else MUTED)
         error = getattr(self, "q_error_label", None)
         if error is not None and error.winfo_exists():
-            error.configure(text=wrap_vis(self.q_error, self.base_font[0], 9, 420))
+            error.configure(text=wrap_vis(self.q_error, self.ui_family(), 9, 420))
 
     def _remove_item(self, item):
         rest = [one for one in self.chosen if one != item]
@@ -3692,11 +3818,11 @@ class App(tk.Tk):
     def _step_answers(self):
         card = self._card("Answers", "The mark scheme, and where the two PDFs go.")
         CheckRow(card.inner, "Mark scheme (answers)", self.include_ms,
-                 self.base_font[0]).pack(anchor=text_anchor())
+                 self.ui_family()).pack(anchor=text_anchor())
         folder = tk.Frame(card.inner, bg=PANEL)
         folder.pack(fill="x", pady=(16, 0))
         tk.Label(folder, text=T("Where the two PDFs go:"), bg=PANEL, fg=INK,
-                 anchor=text_anchor(), font=(self.base_font[0], 10)).pack(
+                 anchor=text_anchor(), font=(self.ui_family(), 10)).pack(
             side=side_start())
         self.outdir_label = tk.Label(folder, text=self.outdir.get(), bg=PANEL, fg=MUTED,
                                      anchor=text_anchor(), justify=text_justify(),
@@ -3704,7 +3830,7 @@ class App(tk.Tk):
         self.outdir_label.pack(side=side_start(), fill="x", expand=True,
                                padx=gap(10, 0))
         PillButton(folder, "Browse ...", self._browse, kind="ghost", height=28,
-                   font=(self.base_font[0], 9)).pack(side=side_end())
+                   font=(self.ui_family(), 9)).pack(side=side_end())
         self._status_label(card.inner)
         self._set_status(self._summary(), MUTED)
 
@@ -3740,7 +3866,7 @@ class App(tk.Tk):
         if not self.subject.get():
             self._set_status_key("Pick a subject first.", (), WARN)
             return
-        family = self.base_font[0]
+        family = self.ui_family()
         window = tk.Toplevel(self)
         window.title(T("Random exam"))
         window.configure(bg=PANEL)
@@ -3921,7 +4047,7 @@ class App(tk.Tk):
 
         panel_side = tk.Frame(split, bg=PANEL)
         panel_side.pack(side=side_end(), fill="both", expand=True, padx=gap(12, 0))
-        self.exam_panel = PreviewPanel(panel_side, self, self.base_font[0])
+        self.exam_panel = PreviewPanel(panel_side, self, self.ui_family())
         self.exam_panel.pack(fill="both", expand=True)
 
         side = tk.Frame(split, bg=PANEL, width=380)
@@ -3931,13 +4057,13 @@ class App(tk.Tk):
         row.pack(fill="x")
         self.generate_button = PillButton(row, "Generate exam", self._generate,
                                           kind="go", height=46, pad_x=30, radius=9,
-                                          font=(self.base_font[0], 13, "bold"),
+                                          font=(self.ui_family(), 13, "bold"),
                                           min_width=210)
         self.generate_button.pack(side=side_start())
         self.generate_button.set_state(not self.busy)
         self.extra_note = tk.Label(side, text="", bg=PANEL, fg=MUTED,
                                    anchor=text_anchor(), justify=text_justify(),
-                                   wraplength=340, font=(self.base_font[0], 9))
+                                   wraplength=340, font=(self.ui_family(), 9))
         self.extra_note.pack(fill="x", pady=(8, 0))
         self.progress = ProgressBar(side, height=8)
         self.progress.pack(fill="x", pady=(14, 6))
@@ -3955,7 +4081,7 @@ class App(tk.Tk):
         self.result_label = tk.Label(side, text="", bg=PANEL, fg=OK,
                                      anchor=text_anchor(), justify=text_justify(),
                                      wraplength=340,
-                                     font=(self.base_font[0], 11, "bold"))
+                                     font=(self.ui_family(), 11, "bold"))
         self.result_label.pack(fill="x", pady=(10, 0))
         self.files_label = tk.Label(side, text="", bg=PANEL, fg=INK,
                                     anchor="w", justify="left", font=self.mono_font,
@@ -3963,7 +4089,7 @@ class App(tk.Tk):
         self.files_label.pack(fill="x")
         self.ok_button = PillButton(side, "OK", self._acknowledge, kind="primary",
                                     height=32, pad_x=26,
-                                    font=(self.base_font[0], 10, "bold"))
+                                    font=(self.ui_family(), 10, "bold"))
         self._show_extra_note()
         self._show_result()
         if self.result:
@@ -3983,7 +4109,7 @@ class App(tk.Tk):
         papers = sorted({(one["year"], one["session"], one["paper"]) for one in extras})
         label.configure(text=wrap_vis(
             T("Random exam: %d questions from %d papers.", total, len(papers)),
-            self.base_font[0], 9, 340))
+            self.ui_family(), 9, 340))
 
     def _generate(self):
         if self.busy:
@@ -4172,7 +4298,7 @@ class App(tk.Tk):
         pack = self.result[4] if len(self.result) > 4 else ""
         label.configure(text=wrap_vis(T("Done. %s.",
                                         self._count_text(questions, items)),
-                                      self.base_font[0], 11, 860))
+                                      self.ui_family(), 11, 860))
         names = ([Path(pack).name] if pack else [])
         names += [Path(questions_pdf).name] + ([Path(ms_pdf).name] if ms_pdf else [])
         files_label.configure(text=str(Path(questions_pdf).parent) + "\n"
