@@ -195,7 +195,7 @@ https://github.com/Sudabox/cambridge-paper-pack/releases/tag/v1.11
 ملف الواجهة `cambridge_pack_gui.py` في الريبو (وهو نفسه `PastPack.py` في الـrelease):
 
 ```
-fb74d06ea93d875ae266584047748ece0964d9d0e01bf081fd2df1fdbeb7d4e5
+12f5f5e7cb7bb817b33950713013eb694fdcabfa8cc4d582124a303dec4389ce
 ```
 
 ## اللي بيتكتب في الآخر
