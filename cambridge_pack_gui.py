@@ -13,6 +13,7 @@ Python 3.8+ with tkinter, and the same PyMuPDF the script already needs.
 
 import base64
 import importlib.util
+import shutil
 import json
 import os
 import queue
@@ -422,6 +423,44 @@ def vis(text):
     return "\n".join(_bidi(_shape(line)) for line in str(text).split("\n"))
 
 
+def wrap_vis(text, family, size, pixels):
+    """Break a shaped paragraph into lines before Tk draws it.
+
+    Tk breaks the line after the text has been put in visual order, so the part
+    that holds the end of the sentence lands above the part that holds its
+    beginning. Here the paragraph is cut into pieces at the same width and the
+    pieces are stacked from the bottom, which puts the sentence back in order.
+    Text that is not shaped yet is left alone: Tk wraps it correctly.
+    """
+    if not text or NATIVE_RTL:
+        return text
+    body = str(text)
+    if not any(0xFB50 <= ord(char) <= 0xFEFF for char in body):
+        return text
+    try:
+        font = tkfont.Font(family=family, size=size)
+    except Exception:
+        return text
+    out = []
+    for para in body.split("\n"):
+        if not para.strip():
+            out.append("")
+            continue
+        pieces = []
+        line = ""
+        for word in reversed(para.split(" ")):
+            trial = word if not line else word + " " + line
+            if line and font.measure(trial) > pixels:
+                pieces.append(line)
+                line = word
+            else:
+                line = trial
+        if line:
+            pieces.append(line)
+        out.extend(pieces)
+    return "\n".join(out)
+
+
 def count_ar(number, one, two, few, many):
     """Arabic counts: one, two, then 3-10 with the plural, 11+ with the singular."""
     if number == 1:
@@ -431,6 +470,11 @@ def count_ar(number, one, two, few, many):
     if 3 <= number <= 10:
         return "%d %s" % (number, few)
     return "%d %s" % (number, many)
+
+
+def papers_ar(number):
+    """How many papers, with the Arabic shape of the number."""
+    return count_ar(number, "امتحان واحد", "امتحانين", "امتحانات", "امتحان")
 
 
 def T(text, *args):
@@ -532,6 +576,26 @@ def pick_font(root, wanted, fallback):
 
 
 # ---------------------------------------------------------------- engine
+CACHE_LIMIT = 1024 * 1024 * 1024      # one gigabyte
+
+
+def app_cache_dir():
+    """Where PastPack keeps the papers it downloads: its own folder in AppData.
+
+    Never the output folder, and never beside the engine, so a paper he saved
+    for an exam can never be mistaken for the cache.
+    """
+    base = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA")
+    if base:
+        root = Path(base) / APP_TITLE
+    elif os.name == "nt":
+        root = Path.home() / "AppData" / "Local" / APP_TITLE
+    else:
+        root = Path(os.environ.get("XDG_DATA_HOME")
+                    or (Path.home() / ".local" / "share")) / APP_TITLE
+    return root / "papers"
+
+
 def engine_version(path):
     """The VERSION line of an engine file, as a tuple for comparing."""
     try:
@@ -959,6 +1023,7 @@ AR.update({
     "Undo": "تراجع",
     "Select": "اختار",
     "Selected": "متختارة",
+    "OK": "موافق",
     "Browse ...": "اختار فولدر ...",
     "Mark scheme (answers)": "ملف الإجابات (mark scheme)",
     "Generate exam": "ولّد الامتحان",
@@ -996,9 +1061,158 @@ AR.update({
     "Preview open.": "المعاينة مفتوحة.",
     "Fit width": "عرض الصفحة",
     "Close": "قفل",
+    "The cache is empty.": "الكاش فاضي.",
+    "Delete the cache?": "أمسح الكاش؟",
+    "Yes": "استمرار",
+    "Cancel": "تراجع",
+    "This deletes %s (%.1f MB). Any of them will be downloaded again from the "
+    "internet the next time it is needed.":
+        "ده هيمسح %s بحجم %.1f ميجا. أي امتحان منهم هيتحمّل تاني من النت أول ما "
+        "تحتاجه.",
+    "The cache reached %.1f MB.": "الكاش وصل %.1f ميجا.",
+    "The cache holds %d papers, %.1f MB. %d of them were only opened, no exam was "
+    "generated from them.":
+        "الكاش فيه %s بحجم %.1f ميجا، منهم %s اتفتح للمعاينة بس ومتولّدش منه "
+        "امتحان.",
+    "These papers were opened but no exam was generated from them. The papers an "
+    "exam was generated from stay.":
+        "الأوراق دي اتفتحت بس متولّدش منها امتحان. اللي اتولّد منها امتحان هيفضل.",
+    "The cache reached %.1f MB. Delete the papers no exam was generated from, "
+    "and keep the ones that were?":
+        "الكاش وصل %.1f ميجا. أمسح الأوراق اللي متولّدش منها امتحان وأسيب اللي "
+        "اتولّد منها؟",
+    "%d papers deleted, %.1f MB freed.":
+        "اتمسح %s، واتفضّى %.1f ميجا.",
+    "The cache holds %d papers, %.1f MB. Every one of them was used for an exam "
+    "that was generated, so nothing is deleted.":
+        "الكاش فيه %s بحجم %.1f ميجا، وكلهم اتولّد منهم امتحانات، فمفيش حاجة "
+        "هتتمسح.",
+    "The cache holds %d papers, %.1f MB. Every one of them was used for an exam "
+    "that was generated, so nothing is deleted.":
+        "الكاش فيه %s بحجم %.1f ميجا، وكلها اتولّد منها امتحانات، فمفيش حاجة "
+        "هتتمسح.",
+    "The cache holds %d papers, %.1f MB. %d of them (%.1f MB) were only opened, "
+    "no exam was generated from them.\n\nDelete those %d and keep the rest?":
+        "الكاش فيه %s بحجم %.1f ميجا، منهم %s (%.1f ميجا) اتفتحوا بس "
+        "ومتولّدش منهم امتحان.\n\nأمسح اللي اتفتح للمعاينة بس وأسيب الباقي؟",
+    "These papers were opened but no exam was generated from them. Delete %s "
+    "(%.1f MB) now? The papers an exam was generated from stay.":
+        "الأوراق دي اتفتحت بس متولّدش منها امتحان. أمسح %s (%.1f ميجا) "
+        "دلوقتي؟ اللي اتولّد منها امتحان هيفضل.",
     "Every question is in the list. A part like 7a or 9(b) is in the list too.":
         "كل سؤال في القايمة، وأجزاء زي 7a أو 9(b) موجودة كمان.",
 })
+
+
+def ask_confirm(parent, title, body, yes_text, no_text):
+    """A question with two buttons of our own: the yes does it, the other one does not."""
+    window = tk.Toplevel(parent)
+    window.title(title)
+    window.configure(bg=PANEL)
+    try:
+        window.transient(parent)
+    except Exception:
+        pass
+    window.resizable(False, False)
+    family = parent.base_font[0]
+    answer = {"value": False}
+    shown = wrap_vis(body, family, 10, 460)
+    tk.Label(window, text=shown, bg=PANEL, fg=INK, justify=text_justify(),
+             anchor=text_anchor(), wraplength=460 if shown == body else 0,
+             font=(family, 10)).pack(padx=22, pady=(22, 16))
+    row = tk.Frame(window, bg=PANEL)
+    row.pack(fill="x", padx=22, pady=(0, 18))
+
+    def close(value):
+        answer["value"] = value
+        try:
+            window.grab_release()
+        except Exception:
+            pass
+        window.destroy()
+
+    PillButton(row, yes_text, lambda: close(True), kind="go", height=32, pad_x=18,
+               font=(family, 10, "bold"), translate=False).pack(side=side_end(),
+                                                                padx=gap(10, 0))
+    PillButton(row, no_text, lambda: close(False), kind="ghost", height=32, pad_x=18,
+               font=(family, 10), translate=False).pack(side=side_end())
+    window.update_idletasks()
+    try:
+        width = window.winfo_reqwidth()
+        height = window.winfo_reqheight()
+        x = parent.winfo_rootx() + max(0, (parent.winfo_width() - width) // 2)
+        y = parent.winfo_rooty() + max(0, (parent.winfo_height() - height) // 3)
+        window.geometry("%dx%d+%d+%d" % (width, height, x, y))
+    except Exception:
+        pass
+    window.protocol("WM_DELETE_WINDOW", lambda: close(False))
+    window.bind("<Escape>", lambda event: close(False))
+    try:
+        window.grab_set()
+    except Exception:
+        pass
+    window.wait_window()
+    return answer["value"]
+
+
+def plain_dialog(parent, text, tone=None):
+    """A message in our own window: the Arabic is broken into lines first."""
+    window = tk.Toplevel(parent)
+    window.title(APP_TITLE)
+    window.configure(bg=PANEL)
+    try:
+        window.transient(parent)
+    except Exception:
+        pass
+    window.resizable(False, False)
+    family = getattr(parent, "base_font", ("DejaVu Sans", 10))[0]
+    shown = wrap_vis(text, family, 10, 460)
+    tk.Label(window, text=shown, bg=PANEL, fg=tone or INK, justify=text_justify(),
+             anchor=text_anchor(), wraplength=460 if shown == text else 0,
+             font=(family, 10)).pack(padx=22, pady=(22, 16))
+
+    def close():
+        try:
+            window.grab_release()
+        except Exception:
+            pass
+        window.destroy()
+
+    row = tk.Frame(window, bg=PANEL)
+    row.pack(fill="x", padx=22, pady=(0, 18))
+    PillButton(row, "OK", close, kind="go", height=32, pad_x=18,
+               font=(family, 10, "bold")).pack(side=side_end())
+    window.update_idletasks()
+    try:
+        width = window.winfo_reqwidth()
+        height = window.winfo_reqheight()
+        x = parent.winfo_rootx() + max(0, (parent.winfo_width() - width) // 2)
+        y = parent.winfo_rooty() + max(0, (parent.winfo_height() - height) // 3)
+        window.geometry("%dx%d+%d+%d" % (width, height, x, y))
+    except Exception:
+        pass
+    window.protocol("WM_DELETE_WINDOW", close)
+    window.bind("<Escape>", lambda event: close())
+    try:
+        window.grab_set()
+    except Exception:
+        pass
+    window.wait_window()
+
+
+def show_info(parent, text):
+    """A note for the user, in his own window when the words are Arabic."""
+    if RTL:
+        plain_dialog(parent, text)
+        return
+    messagebox.showinfo(APP_TITLE, text, parent=parent)
+
+
+def show_error(parent, text):
+    if RTL:
+        plain_dialog(parent, text, ERR)
+        return
+    messagebox.showerror(APP_TITLE, text, parent=parent)
 
 
 class StepItem(tk.Frame):
@@ -1083,7 +1297,15 @@ class App(tk.Tk):
         super().__init__()
         self.engine = engine
         self.engine_path = engine_path
-        self.cache = engine.default_cache_dir()
+        self.cache = app_cache_dir()
+        try:
+            self.cache.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            self.cache = engine.default_cache_dir()
+        self._bring_old_papers(engine)
+        self.kept_path = self.cache / "kept.json"
+        self.kept_tags = self._load_kept()
+        self.cache_warned = False
         self.avail = engine.Availability(self.cache, say=self._say)
         self.events = queue.Queue()
         self.busy = False
@@ -1136,6 +1358,8 @@ class App(tk.Tk):
         self._build()
         self._remember()
         self._render()
+        self._refresh_cache_label()
+        self.protocol("WM_DELETE_WINDOW", self._on_close)
         self.after(120, self._drain)
 
     # ------------------------------------------------------------ shell
@@ -1166,6 +1390,12 @@ class App(tk.Tk):
 
         foot = tk.Frame(self.side, bg=SIDEBAR)
         foot.pack(side="bottom", fill="x", pady=14)
+        self.cache_label = tk.Label(foot, text="", bg=SIDEBAR, fg="#7C8A97",
+                                    font=(self.base_font[0], 8),
+                                    anchor=text_anchor(), cursor="hand2",
+                                    justify=text_justify(), wraplength=168)
+        self.cache_label.pack(fill="x", padx=16, pady=(0, 4))
+        self.cache_label.bind("<Button-1>", lambda event: self._cache_dialog())
         version = "engine v%s" % getattr(self.engine, "VERSION", "6.9")
         tk.Label(foot, text=version, bg=SIDEBAR, fg="#6C7A89",
                  font=(self.base_font[0], 8), anchor="w").pack(fill="x", padx=16)
@@ -1284,7 +1514,7 @@ class App(tk.Tk):
             self._render()
         except Exception:
             self.last_error = traceback.format_exc()
-            messagebox.showerror(APP_TITLE, self.last_error, parent=self)
+            show_error(self, self.last_error)
 
     # ------------------------------------------------------------ steps
     def _jump(self, index):
@@ -1369,6 +1599,191 @@ class App(tk.Tk):
             self.hint_label.configure(text=T(missing), fg=MUTED)
             self.hint_label.pack(side=side_start(), padx=gap(16, 0), fill="x",
                                  expand=True)
+
+    # ------------------------------------------------------------ cache
+    def _bring_old_papers(self, engine):
+        """Papers a previous version downloaded are copied in, never thrown away."""
+        try:
+            old = engine.default_cache_dir()
+            if old.resolve() == self.cache.resolve():
+                return
+            if any(self.cache.glob("*.pdf")):
+                return
+            for path in list(old.glob("*.pdf")) + list(old.glob("*.json")):
+                if path.name == self.kept_path.name:
+                    continue
+                try:
+                    shutil.copy2(str(path), str(self.cache / path.name))
+                except OSError:
+                    pass
+        except Exception:
+            pass
+
+    def _load_kept(self):
+        try:
+            data = json.loads(self.kept_path.read_text(encoding="utf-8"))
+            return set(str(tag) for tag in data.get("tags", []))
+        except Exception:
+            return set()
+
+    def _save_kept(self):
+        try:
+            self.kept_path.write_text(json.dumps({"tags": sorted(self.kept_tags)},
+                                                 indent=1), encoding="utf-8")
+        except OSError:
+            pass
+
+    def _cache_pdfs(self):
+        try:
+            return [path for path in self.cache.glob("*.pdf") if path.is_file()]
+        except OSError:
+            return []
+
+    def _is_kept(self, path):
+        return any(tag in path.name for tag in self.kept_tags)
+
+    def _cache_stats(self):
+        files = self._cache_pdfs()
+        total = 0
+        for path in files:
+            try:
+                total += path.stat().st_size
+            except OSError:
+                pass
+        return len(files), total
+
+    def _refresh_cache_label(self):
+        label = getattr(self, "cache_label", None)
+        if label is None or not label.winfo_exists():
+            return
+        count, total = self._cache_stats()
+        megabytes = total / (1024.0 * 1024.0)
+        if RTL:
+            text = "الكاش: %s · %.1f ميجا" % (
+                count_ar(count, "امتحان واحد", "امتحانين", "امتحانات", "امتحان"),
+                megabytes)
+        else:
+            text = "Cache: %d paper%s · %.1f MB" % (
+                count, "" if count == 1 else "s", megabytes)
+        label.configure(text=wrap_vis(vis(text), self.base_font[0], 8, 168))
+
+    def _mark_kept(self, tag):
+        if not tag:
+            return
+        if tag not in self.kept_tags:
+            self.kept_tags.add(tag)
+            self._save_kept()
+        self._refresh_cache_label()
+
+    def _ask_delete(self, count, megabytes, headline=None):
+        """Nothing is deleted without this: how many, how much, and that they come back."""
+        if RTL:
+            body = T("This deletes %s (%.1f MB). Any of them will be downloaded again "
+                     "from the internet the next time it is needed.",
+                     count_ar(count, "امتحان واحد", "امتحانين", "امتحانات", "امتحان"),
+                     megabytes)
+        else:
+            body = ("This deletes %d paper%s (%.1f MB). Any of them will be downloaded "
+                    "again from the internet the next time it is needed."
+                    % (count, "" if count == 1 else "s", megabytes))
+        if headline:
+            body = headline + "\n\n" + body
+        return ask_confirm(self, T("Delete the cache?"), body, T("Yes"),
+                           T("Cancel"))
+
+    def _purge_cache(self):
+        """Delete the papers no exam was generated from; the kept ones stay."""
+        removed = 0
+        freed = 0
+        for path in self._cache_pdfs():
+            if self._is_kept(path):
+                continue
+            try:
+                size = path.stat().st_size
+                path.unlink()
+                removed += 1
+                freed += size
+            except OSError:
+                pass
+        self._refresh_cache_label()
+        if removed:
+            megabytes = freed / (1024.0 * 1024.0)
+            if RTL:
+                gone = count_ar(removed, "امتحان واحد", "امتحانين", "امتحانات",
+                                "امتحان")
+                line = vis("اتمسح %s، واتفضّى %.1f ميجا." % (gone, megabytes))
+            else:
+                line = "%d paper%s deleted, %.1f MB freed." % (
+                    removed, "" if removed == 1 else "s", megabytes)
+            self._set_status(line, OK)
+            show_info(self, line)
+        return removed, freed
+
+    def _check_cache_limit(self):
+        count, total = self._cache_stats()
+        if total < CACHE_LIMIT or self.cache_warned:
+            return
+        self.cache_warned = True
+        megabytes = total / (1024.0 * 1024.0)
+        removable = [path for path in self._cache_pdfs() if not self._is_kept(path)]
+        spare = sum(path.stat().st_size for path in removable
+                    if path.exists()) / (1024.0 * 1024.0)
+        headline = T("The cache reached %.1f MB.", megabytes)
+        if not removable:
+            show_info(self, T("The cache holds %d papers, %.1f MB. Every one of "
+                              "them was used for an exam that was generated, so "
+                              "nothing is deleted.",
+                              papers_ar(count) if RTL else count, megabytes))
+            return
+        if self._ask_delete(len(removable), spare, headline):
+            self._purge_cache()
+
+    def _cache_dialog(self):
+        """What is in the cache, and a way to clear the part that is not needed."""
+        count, total = self._cache_stats()
+        removable = [path for path in self._cache_pdfs() if not self._is_kept(path)]
+        megabytes = total / (1024.0 * 1024.0)
+        spare = sum(path.stat().st_size for path in removable
+                    if path.exists()) / (1024.0 * 1024.0)
+        if not count:
+            show_info(self, T("The cache is empty."))
+            return
+        if not removable:
+            show_info(self, T("The cache holds %d papers, %.1f MB. Every one of "
+                              "them was used for an exam that was generated, so "
+                              "nothing is deleted.",
+                              papers_ar(count) if RTL else count, megabytes))
+            return
+        if RTL:
+            headline = T("The cache holds %d papers, %.1f MB. %d of them were only "
+                         "opened, no exam was generated from them.",
+                         papers_ar(count), megabytes, papers_ar(len(removable)))
+        else:
+            headline = ("The cache holds %d paper%s, %.1f MB. %d of them %s only "
+                        "opened, no exam was generated from them."
+                        % (count, "" if count == 1 else "s", megabytes,
+                           len(removable),
+                           "was" if len(removable) == 1 else "were"))
+        if self._ask_delete(len(removable), spare, headline):
+            self._purge_cache()
+
+    def _on_close(self):
+        """Closing the window: the papers no exam was generated from go."""
+        preview = getattr(self, "preview_window", None)
+        if preview is not None:
+            try:
+                preview.destroy()
+            except Exception:
+                pass
+        removable = [path for path in self._cache_pdfs() if not self._is_kept(path)]
+        if removable:
+            spare = sum(path.stat().st_size for path in removable
+                        if path.exists()) / (1024.0 * 1024.0)
+            headline = T("These papers were opened but no exam was generated from "
+                         "them. The papers an exam was generated from stay.")
+            if self._ask_delete(len(removable), spare, headline):
+                self._purge_cache()
+        self.destroy()
 
     # ------------------------------------------------------------ data
     def _remember(self):
@@ -1599,7 +2014,9 @@ class App(tk.Tk):
                 continue
             if not codes:
                 header.configure(fg="#9AA5B1")
-                tk.Label(body, text=T("No papers in this session."), bg="#F7F9FB",
+                tk.Label(body, text=wrap_vis(T("No papers in this session."),
+                                             self.base_font[0], 9, 210),
+                         bg="#F7F9FB",
                          fg="#9AA5B1", justify=text_justify(),
                          wraplength=210, anchor=text_anchor(),
                          font=(self.base_font[0], 9)).pack(fill="x", pady=12, padx=10)
@@ -1749,8 +2166,10 @@ class App(tk.Tk):
                                       anchor=text_anchor(), justify=text_justify(),
                                       wraplength=420, font=(self.base_font[0], 9))
         self.q_error_label.pack(fill="x", pady=(6, 0))
-        tk.Label(side, text=T("Every question is in the list. A part like 7a or 9(b) "
-                              "is in the list too."), bg=PANEL, fg=MUTED,
+        tk.Label(side, text=wrap_vis(T("Every question is in the list. A part like 7a "
+                                       "or 9(b) is in the list too."),
+                                     self.base_font[0], 9, 420),
+                 bg=PANEL, fg=MUTED,
                  anchor=text_anchor(), justify=text_justify(), wraplength=420,
                  font=(self.base_font[0], 9)).pack(fill="x", pady=(10, 0))
         self.retry_paper_read = PillButton(side, "Retry", self._start_paper_read,
@@ -1843,7 +2262,7 @@ class App(tk.Tk):
             count.configure(text=text, fg=INK if self.chosen else MUTED)
         error = getattr(self, "q_error_label", None)
         if error is not None and error.winfo_exists():
-            error.configure(text=self.q_error)
+            error.configure(text=wrap_vis(self.q_error, self.base_font[0], 9, 420))
 
     def _remove_item(self, item):
         rest = [one for one in self.chosen if one != item]
@@ -1985,6 +2404,7 @@ class App(tk.Tk):
             self._set_status_key("The paper could not be opened.", (), ERR)
             return
         self._set_status_key("Preview open.", (), OK)
+        self._refresh_cache_label()
         self._show_preview(path)
 
     def _show_preview(self, path):
@@ -2098,8 +2518,7 @@ class App(tk.Tk):
         try:
             outdir.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
-            messagebox.showerror(APP_TITLE, T("Cannot use that output folder:\n%s", exc),
-                                 parent=self)
+            show_error(self, T("Cannot use that output folder:\n%s", exc))
             return
         self.busy = True
         self.result = None
@@ -2166,6 +2585,12 @@ class App(tk.Tk):
         return text
 
     def _built_event(self, questions_pdf, ms_pdf, picked):
+        key = self._paper_key()
+        if all(key):
+            self._mark_kept(self.engine.paper_tag(key[0], key[3], key[2],
+                                                  int(key[1])))
+        self._refresh_cache_label()
+        self._check_cache_limit()
         self.busy = False
         self.generate_button.set_state(True)
         self.progress.set(1.0)
@@ -2181,7 +2606,7 @@ class App(tk.Tk):
         message = T("Done. %s.", self._count_text(questions, len(picked)))
         message += "\n\n" + T("The two files:") + "\n" + "\n".join(lines)
         try:
-            messagebox.showinfo(APP_TITLE, message, parent=self)
+            show_info(self, message)
         except Exception:
             pass
 
@@ -2198,7 +2623,7 @@ class App(tk.Tk):
         self._set_status_key("Stopped with an error - the details are below.", (), ERR)
         message = T("The run stopped:") + "\n" + last[:400]
         try:
-            messagebox.showerror(APP_TITLE, message, parent=self)
+            show_error(self, message)
         except Exception:
             pass
 
@@ -2214,7 +2639,9 @@ class App(tk.Tk):
             button.pack_forget()
             return
         questions_pdf, ms_pdf, questions, items = self.result
-        label.configure(text=T("Done. %s.", self._count_text(questions, items)))
+        label.configure(text=wrap_vis(T("Done. %s.",
+                                        self._count_text(questions, items)),
+                                      self.base_font[0], 11, 860))
         names = [Path(questions_pdf).name] + ([Path(ms_pdf).name] if ms_pdf else [])
         files_label.configure(text=str(Path(questions_pdf).parent) + "\n"
                               + "\n".join(names))
@@ -2292,8 +2719,9 @@ def main():
         root.withdraw()
         messagebox.showerror(
             APP_TITLE,
-            T("The pack script was not found.\n\nPut cambridge_question_pack.py (v6.9) in "
-               "the same folder as this window:\n\n%s", HERE))
+            wrap_vis(T("The pack script was not found.\n\nPut "
+                       "cambridge_question_pack.py (v6.9) in the same folder as this "
+                       "window:\n\n%s", HERE), "Segoe UI", 10, 430))
         return 2
     try:
         engine = load_engine(found[0])
@@ -2301,15 +2729,20 @@ def main():
         root = tk.Tk()
         root.withdraw()
         messagebox.showerror(APP_TITLE,
-                             T("%s\n\nInstall it once with:\n\n    python -m pip "
-                                "install pymupdf", exc or "PyMuPDF is missing."))
+                             wrap_vis(T("%s\n\nInstall it once with:\n\n    python -m "
+                                        "pip install pymupdf",
+                                        exc or "PyMuPDF is missing."),
+                                      "Segoe UI", 10, 430))
         return 2
     except Exception:
         root = tk.Tk()
         root.withdraw()
         messagebox.showerror(APP_TITLE,
-                             vis(tr("The pack script could not be opened:\n\n%s")
-                                 .replace("%s", traceback.format_exc(limit=1).strip())))
+                             wrap_vis(vis(tr("The pack script could not be opened:"
+                                             "\n\n%s")
+                                          .replace("%s",
+                                                   traceback.format_exc(limit=1).strip())),
+                                       "Segoe UI", 10, 430))
         return 2
     app = App(engine, found[0])
     app.mainloop()
