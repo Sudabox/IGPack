@@ -27,6 +27,28 @@ from tkinter import filedialog, messagebox, ttk
 
 APP_TITLE = "PastPack"
 APP_VERSION = "1.0"
+
+
+def utf8_streams():
+    """Make the console streams UTF-8 so no Arabic is ever mangled there.
+
+    Windows consoles start in a legacy code page (cp437 / cp1252) that has no
+    Arabic at all; pythonw hands us None instead of a stream. Both cases are
+    handled here, and nothing in this window prints Arabic to the console: every
+    message the user must read is drawn inside the window.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+    if os.name == "nt":
+        try:
+            import ctypes
+            ctypes.windll.kernel32.SetConsoleOutputCP(65001)
+            ctypes.windll.kernel32.SetConsoleCP(65001)
+        except Exception:
+            pass
 HERE = Path(__file__).resolve().parent
 SETTINGS_NAME = "cambridge_pack_ui.json"
 
@@ -75,14 +97,37 @@ AR = {
 
     # papers tab
     "Years": "السنوات",
-    "Scan asks the sites which years exist. Offline, type a year "
-    "and press Add.":
-        "زرار المسح بيسأل المواقع عن السنوات الموجودة. من غير إنترنت، "
-        "اكتب السنة في الخانة واضغط «ضيف».",
+    "Click a year to tick it. The years load by themselves when you pick a "
+    "subject; Scan asks the sites again. Offline, type a year and press Add.":
+        "دوس على السنة عشان تعلّمها. السنوات بتتحمّل لوحدها أول ما تختار المادة، "
+        "وزرار المسح بيسأل المواقع تاني. من غير إنترنت اكتبها واضغط «ضيف».",
+    "Ticked years are the ones that will be generated.":
+        "السنوات المعلّمة هي اللي هتتولد.",
     "Scan years": "اسأل عن السنوات",
     "Add": "ضيف",
-    "Remove selected": "امسح المحدد",
+    "Remove ticked": "امسح اللي متعلّم",
     "Newest first": "الأحدث الأول",
+    "Retry": "إعادة المحاولة",
+    "Searching for years ...": "بيدوّر على السنوات ...",
+    "Could not read the years. Check the internet, then press Retry.":
+        "معرفتش أقرا السنوات. اتأكد من الإنترنت وبعدين دوس «إعادة المحاولة».",
+    "No years came back from the sites. Press Retry, or type a year and press Add.":
+        "مفيش سنوات رجعت من المواقع. دوس «إعادة المحاولة»، أو اكتب السنة ودوس «ضيف».",
+    "Could not read the years.": "معرفتش أقرا السنوات.",
+    "Pick the year and the session here, then press Generate. The questions PDF "
+    "and the mark scheme go to the output folder.":
+        "اختار السنة والجلسة هنا، وبعدين دوس Generate. ملف الأسئلة وملف الإجابات "
+        "بيروحوا لفولدر الإخراج.",
+    "Year:": "السنة:",
+    "Session:": "الجلسة:",
+    "Pick a year first.": "اختار سنة الأول.",
+    "Pick a session: May/June, October/November or February/March.":
+        "اختار جلسة: مايو/يونيو، أكتوبر/نوفمبر، أو فبراير/مارس.",
+    "Tick at least one paper code below.": "علّم على ورقة واحدة على الأقل تحت.",
+    "Done: %s.": "تم التوليد: %s.",
+    "Nothing was written - see the log on the Run tab.":
+        "مفيش ملفات اتكتبت — شوف السجل في تاب التشغيل.",
+    "No years came back from the sites.": "مفيش سنوات رجعت من المواقع.",
     "One row per year. Scan fills this from the sites;\n"
     "offline, type a year in the box above and press Add.\n"
     "Newest first puts the latest session on top.":
@@ -103,6 +148,21 @@ AR = {
     "Will be generated": "اللي هيتولد",
     "Nothing chosen yet: tick a year, a session and at least one paper code.":
         "لسه مفيش اختيار: علّم سنة وجلسة وكود ورقة واحد على الأقل.",
+    "No year ticked yet: click a year in the list above (or type one and "
+    "press Add).":
+        "لسه مفيش سنة معلّمة: دوس على السنة في القايمة فوق، "
+        "أو اكتبها في الخانة واضغط «ضيف».",
+    "No session ticked yet: tick May/June, October/November or February/March.":
+        "لسه مفيش جلسة معلّمة: علّم على مايو/يونيو أو أكتوبر/نوفمبر أو فبراير/مارس.",
+    "No paper code ticked yet: tick at least one component.":
+        "لسه مفيش كود ورقة معلّم: علّم على كود واحد على الأقل.",
+    "The run stopped:\n%s\n\nThe full details are in the log under it.":
+        "التشغيل وقف:\n%s\n\nالتفاصيل كلها في السجل اللي تحت.",
+    "The language could not be switched. Everything you picked is still there; "
+    "the details are in the log.":
+        "اللغة ماقدرتش تتغيّر. كل اختياراتك زي ما هي، والتفاصيل في السجل.",
+    "The pack script could not be opened:\n\n%s":
+        "ملف السكربت ماقدرش يتفتح:\n\n%s",
 
     # options tab
     "Questions": "الأسئلة",
@@ -319,13 +379,44 @@ def _has_arabic(text):
                for char in text)
 
 
-def vis(text):
-    """A string in the form Tk must draw it in.
+# Some Tk builds (Windows with Uniscribe, macOS, Tk 9 with harfbuzz) already
+# join Arabic letters and lay the line out right to left by themselves. There the
+# text must be handed over exactly as it is written. Older builds draw one glyph
+# after another, and there this file has to do the joining and the ordering.
+NATIVE_RTL = False
 
-    Latin-only strings are left alone, so file names, codes and numbers are
-    never re-ordered, in either language.
+
+def detect_native_rtl(family):
+    """True when this Tk shapes Arabic on its own.
+
+    lam + alef is the test: a shaping engine draws it as one joined glyph, which
+    is much narrower than the two letters drawn apart.
     """
-    if not text or not _has_arabic(str(text)):
+    try:
+        font = tkfont.Font(family=family, size=10)
+        joined = font.measure("\u0644\u0627")
+        apart = font.measure("\u0644") + font.measure("\u0627")
+        return apart > 0 and joined < apart * 0.9
+    except Exception:
+        return False
+
+
+def vis(text):
+    """The one place Arabic is turned into the form Tk can draw.
+
+    Every Arabic string on screen goes through here exactly once: either through
+    T() for a dictionary word, or directly for text that is built by hand. Text
+    that is already shaped is returned untouched, so a string that happens to
+    pass through twice can never come out reversed. Latin-only strings are left
+    alone, so file names, codes and numbers are never re-ordered.
+    """
+    if not text:
+        return text
+    if NATIVE_RTL:
+        return text                      # Tk does the joining and ordering here
+    if any(0xFB50 <= ord(char) <= 0xFEFF for char in str(text)):
+        return text                      # already shaped: never do it twice
+    if not _has_arabic(str(text)):
         return text
     return "\n".join(_bidi(_shape(line)) for line in str(text).split("\n"))
 
@@ -775,15 +866,16 @@ class NavItem(tk.Frame):
 class CheckRow(tk.Frame):
     """A modern check box: a rounded box that fills with the accent colour and a tick."""
 
-    def __init__(self, parent, text, variable, family, command=None, box_bg=PANEL):
+    def __init__(self, parent, text, variable, family, command=None, box_bg=PANEL,
+                 translate=True):
         super().__init__(parent, bg=box_bg, cursor="hand2")
         self.variable = variable
         self.command = command
         self.box_bg = box_bg
         self.box = tk.Canvas(self, width=18, height=18, bg=box_bg, highlightthickness=0)
         self.box.pack(side=side_start())
-        self.label = tk.Label(self, text=T(text), bg=box_bg, fg=INK, anchor=text_anchor(),
-                              font=(family, 9))
+        self.label = tk.Label(self, text=T(text) if translate else text, bg=box_bg,
+                              fg=INK, anchor=text_anchor(), font=(family, 9))
         self.label.pack(side=side_start(), padx=gap(8, 0))
         for widget in (self, self.box, self.label):
             widget.bind("<Button-1>", self._toggle)
@@ -849,6 +941,10 @@ class App(tk.Tk):
         self.avail = engine.Availability(self.cache, say=self._say)
         self.events = queue.Queue()
         self.busy = False
+        self.scanning = False        # a year scan is running in the background
+        self.scan_token = 0          # only the newest scan's answer is used
+        self._years_note = None      # the line under the year list, redrawn on a flip
+        self._papers_done_state = None   # the last "done" line on the Papers tab
         self.last_output = None
         self.current_tab = "subject"
         self.lang = load_language()
@@ -863,6 +959,8 @@ class App(tk.Tk):
                          for code in ("M/J", "O/N", "F/M")}
         self.papers = {code: tk.BooleanVar(value=(code == "11"))
                        for code in engine.CANDIDATE_PAPERS}
+        self.years_all = []          # every year in the list, in display order
+        self.year_ticked = set()     # the ones with a tick, the ones that get built
         self.q_mode = tk.StringVar(value="all")
         self.q_count = tk.IntVar(value=5)
         self.q_text = tk.StringVar(value="1-5")
@@ -880,6 +978,8 @@ class App(tk.Tk):
                                    "TkDefaultFont")
         self.mono_font = pick_font(self, ("Consolas", "Cascadia Mono", "DejaVu Sans Mono",
                                           "Courier New"), "TkFixedFont")
+        global NATIVE_RTL
+        NATIVE_RTL = detect_native_rtl(self.base_font[0])
 
         self._chrome()
         self._tab_subject()
@@ -976,10 +1076,10 @@ class App(tk.Tk):
         foot.pack(side="bottom", fill="x")
         foot.pack_propagate(False)
         self.status_right = tk.Label(foot, text="", bg=PANEL, fg=MUTED,
-                                     font=(self.base_font[0], 9), anchor="e")
+                                     font=(self.base_font[0], 8), anchor="e")
         self.status_right.pack(side=side_end(), padx=14)
         self.status_left = tk.Label(foot, text="", bg=PANEL, fg=INK,
-                                    font=(self.base_font[0], 9), anchor=text_anchor())
+                                    font=(self.base_font[0], 8), anchor=text_anchor())
         self.status_left.pack(side=side_start(), padx=14)
 
         holder = tk.Frame(right, bg=BG)
@@ -1076,7 +1176,7 @@ class App(tk.Tk):
         try:
             state = self.capture_state()
         except Exception:
-            traceback.print_exc()
+            self.append_log(traceback.format_exc(), "err")
             state = None
         self.lang = code
         set_language_globals(code)
@@ -1098,8 +1198,13 @@ class App(tk.Tk):
             self.set_busy(self.busy)
             self.refresh_status()
         except Exception:
-            traceback.print_exc()
-            self.append_log("Language switch failed - see the console.\n", "err")
+            self.append_log(traceback.format_exc(), "err")
+            self.show_status("Language switch failed - see the log.", (), ERR)
+            messagebox.showerror(
+                APP_TITLE,
+                vis(tr("The language could not be switched. Everything you picked "
+                       "is still there; the details are in the log.")),
+                parent=self)
 
     def show_status(self, key, args=(), fg=None):
         """The line next to the Generate button, kept as a key so it can be redrawn."""
@@ -1114,8 +1219,8 @@ class App(tk.Tk):
             tags[name] = [str(index) for index in self.log_text.tag_ranges(name)]
         return {
             "tab": self.current_tab,
-            "years": list(self.year_list.get(0, "end")),
-            "year_sel": [self.year_list.get(i) for i in self.year_list.curselection()],
+            "years": list(self.years_all),
+            "year_sel": sorted(self.year_ticked),
             "log": self.log_text.get("1.0", "end-1c"),
             "log_tags": tags,
             "progress": self.progress.value,
@@ -1123,12 +1228,9 @@ class App(tk.Tk):
         }
 
     def restore_state(self, state):
-        self.year_list.delete(0, "end")
-        for year in state["years"]:
-            self.year_list.insert("end", year)
-        for index, year in enumerate(state["years"]):
-            if year in state["year_sel"]:
-                self.year_list.selection_set(index)
+        self.years_all = list(state["years"])
+        self.year_ticked = set(state["year_sel"])
+        self.draw_years()
         if self.subject.get() in self.subject_codes:
             index = self.subject_codes.index(self.subject.get())
             self.subject_list.selection_clear(0, "end")
@@ -1159,7 +1261,8 @@ class App(tk.Tk):
 
     def set_busy(self, busy):
         self.busy = busy
-        for widget in (self.gen_button, self.scan_button, self.show_button):
+        for widget in (self.gen_button, self.papers_gen_button, self.scan_button,
+                       self.show_button):
             if hasattr(widget, "set_state"):
                 widget.set_state(not busy)
             else:
@@ -1250,9 +1353,13 @@ class App(tk.Tk):
         picked = self.subject_list.curselection()
         if not picked:
             return
-        self.subject.set(self.subject_codes[picked[0]])
+        code = self.subject_codes[picked[0]]
+        if code == self.subject.get():
+            return                       # the same subject, nothing to load again
+        self.subject.set(code)
         self._refresh_subject()
         self.refresh_status()
+        self.auto_load_years()           # the years come by themselves
 
     def _refresh_subject(self):
         code = self.subject.get()
@@ -1275,8 +1382,9 @@ class App(tk.Tk):
         page = self.page("papers")
 
         years_card = self.card(page, "Years",
-                               "Scan asks the sites which years exist. Offline, type a year "
-                               "and press Add.")
+                               "Click a year to tick it. The years load by themselves when "
+                               "you pick a subject; Scan asks the sites again. Offline, "
+                               "type a year and press Add.")
         tools_row = tk.Frame(years_card, bg=PANEL)
         tools_row.pack(fill="x")
         self.scan_button = self.small_button(tools_row, "Scan years", self.on_scan_years,
@@ -1288,25 +1396,42 @@ class App(tk.Tk):
         self.year_entry.pack(side=side_start(), padx=gap(12, 0), ipady=4)
         self.small_button(tools_row, "Add", self.on_add_year).pack(
             side=side_start(), padx=gap(6, 0))
-        self.small_button(tools_row, "Remove selected", self.on_remove_year).pack(
+        self.small_button(tools_row, "Remove ticked", self.on_remove_year).pack(
             side=side_start(), padx=gap(6, 0))
         self.small_button(tools_row, "Newest first", self.on_sort_years).pack(
             side=side_start(), padx=gap(6, 0))
 
+        note_row = tk.Frame(years_card, bg=PANEL)
+        note_row.pack(fill="x", pady=(6, 0))
+        self.years_note = tk.Label(note_row, text="", bg=PANEL, fg=MUTED,
+                                   anchor=text_anchor(), justify=text_justify(),
+                                   font=(self.base_font[0], 9))
+        self.retry_years = self.small_button(note_row, "Retry", self.on_scan_years)
+        self.years_note.pack(side=side_start(), fill="x", expand=True)
+        self._draw_years_note()
+
         row = tk.Frame(years_card, bg=PANEL)
-        row.pack(fill="x", pady=(10, 0))
-        box = tk.Frame(row, bg=PANEL)
-        box.pack(side=side_start())
-        self.year_list = tk.Listbox(box, width=20, height=4, selectmode="extended",
+        row.pack(fill="x", pady=(8, 0))
+        column = tk.Frame(row, bg=PANEL)
+        column.pack(side=side_start())
+        box = tk.Frame(column, bg=PANEL)
+        box.pack(side="top", anchor="e" if RTL else "w")
+        self.year_list = tk.Listbox(box, width=20, height=4, selectmode="browse",
                                     exportselection=False, font=self.base_font,
                                     relief="flat", bd=0, highlightthickness=1,
                                     highlightbackground=LINE,
-                                    selectbackground=ACCENT, selectforeground="#FFFFFF")
+                                    selectbackground=ACCENT, selectforeground="#FFFFFF",
+                                    activestyle="none", takefocus=0)
         self.year_list.pack(side=side_start())
         year_bar = ttk.Scrollbar(box, orient="vertical", command=self.year_list.yview)
         year_bar.pack(side=side_start(), fill="y")
         self.year_list.configure(yscrollcommand=year_bar.set)
-        self.year_list.bind("<<ListboxSelect>>", lambda e: self.refresh_status())
+        self.year_list.bind("<Button-1>", self.on_year_click)
+        self.year_list.bind("<space>", self.on_year_key)
+        self.year_list.bind("<Return>", self.on_year_key)
+        tk.Label(column, text=T("Ticked years are the ones that will be generated."),
+                 bg=PANEL, fg=ACCENT, anchor=text_anchor(), justify=text_justify(),
+                 font=(self.base_font[0], 8)).pack(side="top", fill="x", pady=(5, 0))
         tk.Label(row, text=T("One row per year. Scan fills this from the sites;\n"
                               "offline, type a year in the box above and press Add.\n"
                               "Newest first puts the latest session on top."),
@@ -1314,13 +1439,56 @@ class App(tk.Tk):
                  font=(self.base_font[0], 9)).pack(side=side_start(),
                                                    padx=gap(18, 0), pady=2)
 
+        gen_card = self.card(page, "Generate",
+                             "Pick the year and the session here, then press Generate. "
+                             "The questions PDF and the mark scheme go to the output "
+                             "folder.")
+        pick_row = tk.Frame(gen_card, bg=PANEL)
+        pick_row.pack(fill="x")
+        tk.Label(pick_row, text=T("Year:"), bg=PANEL, fg=INK,
+                 font=(self.base_font[0], 10)).pack(side=side_start())
+        self.gen_year = ttk.Combobox(pick_row, state="readonly", width=9,
+                                     font=self.base_font, values=[])
+        self.gen_year.pack(side=side_start(), padx=gap(8, 24))
+        self.gen_year.bind("<<ComboboxSelected>>", self._on_gen_year)
+        tk.Label(pick_row, text=T("Session:"), bg=PANEL, fg=INK,
+                 font=(self.base_font[0], 10)).pack(side=side_start())
+        self.gen_session = ttk.Combobox(pick_row, state="readonly", width=24,
+                                        font=self.base_font, values=[])
+        self.gen_session.pack(side=side_start(), padx=gap(8, 0))
+        self.gen_session.bind("<<ComboboxSelected>>", self._on_gen_session)
+        self._gen_session_labels = {}
+
+        act_row = tk.Frame(gen_card, bg=PANEL)
+        act_row.pack(fill="x", pady=(10, 0))
+        self.papers_gen_button = PillButton(act_row, "Generate pack",
+                                            self.on_papers_generate, kind="go",
+                                            height=40, pad_x=26, radius=9,
+                                            font=(self.base_font[0], 12, "bold"),
+                                            min_width=190)
+        self.papers_gen_button.pack(side=side_start())
+        self.papers_note = tk.Label(act_row, text="", bg=PANEL, fg=MUTED,
+                                    anchor=text_anchor(), justify=text_justify(),
+                                    wraplength=430, font=(self.base_font[0], 9))
+        self.papers_note.pack(side=side_start(), padx=gap(18, 0), fill="x",
+                              expand=True)
+        self.papers_progress = ProgressBar(gen_card, height=6)
+        self.papers_progress.pack(fill="x", pady=(10, 2))
+        self.papers_result = tk.Label(gen_card, text="", bg=PANEL, fg=OK,
+                                      anchor=text_anchor(), justify=text_justify(),
+                                      wraplength=860, font=(self.base_font[0], 10, "bold"))
+        self.papers_result.pack(fill="x")
+        self.papers_files = tk.Label(gen_card, text="", bg=PANEL, fg=INK,
+                                     anchor="w", justify="left", font=self.mono_font)
+        self.papers_files.pack(fill="x")
+
         sess_card = self.card(page, "Sessions", None)
         sess_row = tk.Frame(sess_card, bg=PANEL)
         sess_row.pack(fill="x")
         for code, (_, _, label) in self.engine.SESSIONS.items():
-            CheckRow(sess_row, "%s  (%s)" % (T(label), code), self.sessions[code],
-                     self.base_font[0], self.refresh_status).pack(side=side_start(),
-                                                                  padx=gap(0, 22))
+            CheckRow(sess_row, vis("%s  (%s)" % (tr(label), code)), self.sessions[code],
+                     self.base_font[0], self.refresh_status,
+                     translate=False).pack(side=side_start(), padx=gap(0, 22))
 
         papers_card = self.card(page, "Paper codes",
                                 "Tick the components to cut. Check availability marks the ones "
@@ -1368,31 +1536,150 @@ class App(tk.Tk):
             messagebox.showwarning(APP_TITLE, T("Type a four-digit year, e.g. 2021."),
                                    parent=self)
             return
-        if text not in self.year_list.get(0, "end"):
-            self.year_list.insert("end", text)
-            self.year_list.selection_set("end")
+        if text not in self.years_all:
+            self.years_all.append(text)
+        self.year_ticked.add(text)
         self.year_entry.delete(0, "end")
+        self.draw_years()
         self.refresh_status()
 
+    def on_year_click(self, event):
+        index = self.year_list.nearest(event.y)
+        if 0 <= index < len(self.years_all):
+            self.toggle_year(self.years_all[index])
+        return "break"
+
+    def on_year_key(self, event):
+        index = self.year_list.index("active")
+        if 0 <= index < len(self.years_all):
+            self.toggle_year(self.years_all[index])
+        return "break"
+
+    def toggle_year(self, year):
+        if year in self.year_ticked:
+            self.year_ticked.discard(year)
+        else:
+            self.year_ticked.add(year)
+        self.draw_years()
+        self.refresh_status()
+
+    def draw_years(self):
+        """One row per year, a tick in front of the ones that will be built."""
+        self.year_list.delete(0, "end")
+        for year in self.years_all:
+            ticked = year in self.year_ticked
+            mark = "\u2713  " if ticked else "   "
+            row = (year + "  " + mark.strip()) if RTL else (mark + year)
+            self.year_list.insert("end", row)
+            self.year_list.itemconfig(
+                self.year_list.size() - 1,
+                foreground=INK if ticked else MUTED,
+                background="#EAF2FC" if ticked else "#FFFFFF")
+        self.year_list.selection_clear(0, "end")
+
     def on_remove_year(self):
-        for index in reversed(self.year_list.curselection()):
-            self.year_list.delete(index)
+        self.years_all = [year for year in self.years_all
+                          if year not in self.year_ticked]
+        self.year_ticked.clear()
+        self.draw_years()
         self.refresh_status()
 
     def on_sort_years(self):
-        years = sorted(self.year_list.get(0, "end"), key=lambda y: int(y), reverse=True)
-        self.year_list.delete(0, "end")
-        for year in years:
-            self.year_list.insert("end", year)
+        self.years_all = sorted(self.years_all, key=lambda y: int(y), reverse=True)
+        self.draw_years()
         self.refresh_status()
 
     def set_years(self, years):
-        self.year_list.delete(0, "end")
-        for year in sorted(set(years), reverse=True):
-            self.year_list.insert("end", str(year))
-        if years:
-            self.year_list.selection_set(0)
+        self.apply_years(years, keep_ticks=False)
+
+    def apply_years(self, years, keep_ticks=False):
+        """Replace the list, keeping the years he already ticked when they survive."""
+        years = [str(year) for year in sorted(set(years), reverse=True)]
+        keep = {year for year in self.year_ticked if year in set(years)}
+        self.years_all = years
+        self.year_ticked = (keep if keep_ticks and keep else set(years[:1]))
+        self.draw_years()
         self.refresh_status()
+
+    def show_years_note(self, key, args=(), fg=None, retry=False):
+        """The line under the year list: searching, how many, or what went wrong."""
+        self._years_note = (key, tuple(args), fg or MUTED, retry)
+        self._draw_years_note()
+
+    def _draw_years_note(self):
+        note = getattr(self, "years_note", None)
+        if note is None:
+            return
+        if not self._years_note:
+            note.configure(text="")
+            self.retry_years.pack_forget()
+            return
+        key, args, fg, retry = self._years_note
+        note.configure(text=T(key, *args), fg=fg)
+        if retry:
+            if not self.retry_years.winfo_manager():
+                self.retry_years.pack(side=side_start(), padx=gap(0, 10),
+                                      before=note)
+        else:
+            self.retry_years.pack_forget()
+
+    def auto_load_years(self):
+        """A subject he just picked: the years are read straight away, on their own."""
+        subject = self.subject.get()
+        self.scan_token += 1
+        token = self.scan_token
+        try:
+            known = [int(year) for year in self.avail.entry(subject).get("years", {})]
+        except Exception:
+            known = []
+        if known:
+            self.apply_years(known, keep_ticks=False)
+            self.log("Years for %s from the last scan: %s"
+                     % (subject, ", ".join(str(year)
+                                           for year in sorted(known, reverse=True))))
+        else:
+            self.years_all = []
+            self.year_ticked = set()
+            self.draw_years()
+            self.refresh_status()
+        self.start_year_scan(token, subject)
+
+    def start_year_scan(self, token, subject):
+        """Ask the sites in the background, so the window never waits."""
+        self.scanning = True
+        self.show_years_note("Searching for years ...", (), ACCENT, retry=False)
+        self.show_status("Searching for years ...", (), MUTED)
+
+        def work():
+            try:
+                years = list(self.avail.years(subject))
+            except Exception:
+                self.log(traceback.format_exc(), "warn")
+                years = None
+            self.events.put(("years", (token, subject, years)))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _years_event(self, token, subject, years):
+        if token != self.scan_token:
+            return                      # he moved on to another subject
+        self.scanning = False
+        if years is None:
+            self.show_years_note("Could not read the years. Check the internet, "
+                                 "then press Retry.", (), WARN, retry=True)
+            self.show_status("Could not read the years.", (), WARN)
+            self.log("Reading the years for %s failed. Press Retry on the Papers tab."
+                     % subject, "warn")
+        elif years:
+            self.apply_years(years, keep_ticks=True)
+            self.show_years_note("%d years found.", (len(years),), OK, retry=False)
+            self.show_status("%d years found.", (len(years),), OK)
+        else:
+            self.show_years_note("No years came back from the sites. Press Retry, or "
+                                 "type a year and press Add.", (), WARN, retry=True)
+            self.show_status("No years came back from the sites.", (), WARN)
+            self.log("No years came back from the sites for %s. Offline? Type a year "
+                     "and press Add." % subject, "warn")
 
     # ------------------------------------------------------------ options
     def _tab_options(self):
@@ -1520,6 +1807,9 @@ class App(tk.Tk):
         self.log_text.tag_configure("ok", foreground="#6BD46B")
         self.log_text.tag_configure("warn", foreground="#E8C36A")
         self.log_text.tag_configure("err", foreground="#FF8A80")
+        # the engine speaks English, but a traceback can quote an Arabic line of
+        # this file: those lines get the proportional font that has the glyphs.
+        self.log_text.tag_configure("ar", font=self.base_font)
 
         buttons = tk.Frame(log_card, bg=PANEL)
         buttons.pack(fill="x", pady=(8, 0))
@@ -1533,7 +1823,7 @@ class App(tk.Tk):
 
     # ------------------------------------------------------------ selection
     def selected_years(self):
-        return [int(self.year_list.get(index)) for index in self.year_list.curselection()]
+        return sorted(int(year) for year in self.year_ticked)
 
     def checked_sessions(self):
         return [code for code in ("F/M", "M/J", "O/N") if self.sessions[code].get()]
@@ -1594,6 +1884,7 @@ class App(tk.Tk):
                         len(papers), "" if len(papers) == 1 else "s",
                         len(combos), "" if len(combos) == 1 else "s",
                         questions, ms_word))
+        self.refresh_gen_panel()
         count, size = self.engine.cache_usage(self.cache)
         if RTL:
             self.status_right.configure(text=vis("ملفات الأوراق: %d · %s"
@@ -1618,9 +1909,20 @@ class App(tk.Tk):
                      for year, session, paper in combos]
             self.preview.configure(state="normal")
             self.preview.delete("1.0", "end")
-            self.preview.insert("1.0", "\n".join(lines) if lines else
-                                T("Nothing chosen yet: tick a year, a session and at "
-                                   "least one paper code."))
+            if lines:
+                empty = ""
+            elif not self.selected_years():
+                empty = T("No year ticked yet: click a year in the list above (or type "
+                          "one and press Add).")
+            elif not self.checked_sessions():
+                empty = T("No session ticked yet: tick May/June, October/November or "
+                          "February/March.")
+            elif not self.checked_papers():
+                empty = T("No paper code ticked yet: tick at least one component.")
+            else:
+                empty = T("Nothing chosen yet: tick a year, a session and at least one "
+                          "paper code.")
+            self.preview.insert("1.0", "\n".join(lines) if lines else empty)
             if RTL:
                 self.preview.tag_add("rtl", "1.0", "end")
             self.preview.configure(state="disabled")
@@ -1649,15 +1951,101 @@ class App(tk.Tk):
 
         threading.Thread(target=runner, daemon=True).start()
 
+    def refresh_gen_panel(self):
+        """The Year/Session choice and the Generate button, kept true to the ticks."""
+        if getattr(self, "gen_year", None) is None:
+            return
+        years = sorted(self.years_all, key=lambda year: int(year), reverse=True)
+        self.gen_year.configure(values=years)
+        ticked = [year for year in years if year in self.year_ticked]
+        self.gen_year.set(ticked[0] if len(ticked) == 1 else "")
+        self._gen_session_labels = {}
+        labels = []
+        for code in ("F/M", "M/J", "O/N"):
+            shown = vis(tr(self.engine.SESSIONS[code][2]))
+            self._gen_session_labels[shown] = code
+            labels.append(shown)
+        self.gen_session.configure(values=labels)
+        checked = self.checked_sessions()
+        self.gen_session.set(self._gen_session_labels and
+                             next((label for label, code in
+                                   self._gen_session_labels.items()
+                                   if checked and code == checked[0]), ""))
+        # what is still missing, and whether the button may be pressed
+        sessions = checked
+        papers = self.checked_papers()
+        combos = self.combos()
+        if not ticked:
+            note = T("Pick a year first.")
+        elif not sessions:
+            note = T("Pick a session: May/June, October/November or February/March.")
+        elif not papers:
+            note = T("Tick at least one paper code below.")
+        elif RTL:
+            note = vis("جاهز: %s. دوس Generate."
+                       % count_ar(len(combos), "حزمة واحدة", "حزمتين", "حزم", "حزمة"))
+        else:
+            note = "%d pack%s ready. Press Generate." % (
+                len(combos), "" if len(combos) == 1 else "s")
+        self.papers_note.configure(text=note,
+                                   fg=OK if (ticked and sessions and papers) else MUTED)
+        self.papers_gen_button.set_state(bool(combos) and not self.busy)
+        self._draw_papers_done()
+
+    def _on_gen_year(self, _event=None):
+        year = self.gen_year.get().strip()
+        if year:
+            self.year_ticked = {year}
+            self.draw_years()
+            self.refresh_status()
+
+    def _on_gen_session(self, _event=None):
+        code = self._gen_session_labels.get(self.gen_session.get())
+        if code:
+            for one, var in self.sessions.items():
+                var.set(one == code)
+            self.refresh_status()
+
+    def on_papers_generate(self):
+        self.on_generate(stay=True)
+
+    def _papers_done(self, questions_pdf, ms_pdf, questions):
+        self._papers_done_state = (str(questions_pdf), str(ms_pdf or ""), questions)
+        self._draw_papers_done()
+
+    def _draw_papers_done(self):
+        label = getattr(self, "papers_result", None)
+        if label is None:
+            return
+        state = self._papers_done_state
+        if not state:
+            label.configure(text="")
+            self.papers_files.configure(text="")
+            return
+        questions_pdf, ms_pdf, questions = state
+        if questions is None:
+            label.configure(text=T("Nothing was written - see the log on the Run tab."),
+                            fg=ERR)
+            self.papers_files.configure(text="")
+            return
+        if RTL:
+            count = count_ar(questions, "سؤال واحد", "سؤالين", "أسئلة", "سؤال")
+        else:
+            count = "%d question%s" % (questions, "" if questions == 1 else "s")
+        label.configure(text=T("Done: %s.", count), fg=OK)
+        names = Path(questions_pdf).name
+        if ms_pdf:
+            names += "   +   " + Path(ms_pdf).name
+        self.papers_files.configure(text="%s\n%s" % (Path(questions_pdf).parent, names))
+
     def on_scan_years(self):
+        """Scan is the retry: ask the sites again for the subject on screen."""
+        if self.scanning:
+            return
         subject = self.subject.get()
-
-        def work():
-            self.log("Asking the sites which years %s has ..." % subject)
-            years = self.avail.years(subject)
-            self.events.put(("years", years))
-
-        self.run_job(work, "Scanning years for %s ...", (subject,))
+        self.scan_token += 1
+        self.log("Asking the sites which years %s has ..." % subject)
+        self.start_year_scan(self.scan_token, subject)
 
     def on_check_papers(self):
         years = self.selected_years()
@@ -1680,7 +2068,7 @@ class App(tk.Tk):
         self.run_job(work, "Checking papers for %s %s %d ...",
                      (subject, T(self.engine.SESSIONS[session][2]), year))
 
-    def on_generate(self):
+    def on_generate(self, stay=False):
         if self.busy:
             return
         combos = self.combos()
@@ -1704,7 +2092,8 @@ class App(tk.Tk):
             messagebox.showerror(APP_TITLE,
                                  T("Cannot use that output folder:\n%s", exc), parent=self)
             return
-        self.show_tab("run")
+        if not stay:
+            self.show_tab("run")
         self.show_status("Starting ...", (), MUTED)
         self.run_job(lambda: self.generate(combos, outdir),
                      "Generating %d packs ...", (len(combos),))
@@ -1755,7 +2144,7 @@ class App(tk.Tk):
                                            eng.format_selection(chosen)), "ok")
         if not picks:
             self.log("Nothing could be read, so nothing was written.", "err")
-            self.events.put(("result", (None, None, failed)))
+            self.events.put(("result", (None, None, failed, None)))
             return
         specs = eng.merge_picks(picks)
         self.events.put(("progress", (total, total)))
@@ -1771,7 +2160,8 @@ class App(tk.Tk):
                 ms_pdf = None
             except OSError as exc:
                 self.log("Could not remove the mark scheme file: %s" % exc, "warn")
-        self.events.put(("result", (questions_pdf, ms_pdf, failed)))
+        questions = sum(len(pick["questions"]) for pick in picks)
+        self.events.put(("result", (questions_pdf, ms_pdf, failed, questions)))
 
     def choose_questions(self, code, info, items):
         """What to cut from one paper, by the rule chosen on the Options tab."""
@@ -1811,14 +2201,13 @@ class App(tk.Tk):
                     self.show_status(key, args, MUTED)
                 elif kind == "progress":
                     done, total = event[1]
-                    self.progress.set((float(done) / total) if total else 0.0)
+                    fraction = (float(done) / total) if total else 0.0
+                    self.progress.set(fraction)
+                    bar = getattr(self, "papers_progress", None)
+                    if bar is not None:
+                        bar.set(fraction)
                 elif kind == "years":
-                    self.set_years(event[1])
-                    self.show_status("%d years found.", (len(event[1]),),
-                                     OK if event[1] else WARN)
-                    if not event[1]:
-                        self.log("No years came back from the sites. Offline? Type a year "
-                                 "and press Add.", "warn")
+                    self._years_event(*event[1])
                 elif kind == "papers":
                     year, session, codes = event[1]
                     for code, var in self.papers.items():
@@ -1830,9 +2219,7 @@ class App(tk.Tk):
                     if not codes:
                         self.log("No papers came back for that year and session.", "warn")
                 elif kind == "error":
-                    self.append_log(event[1].rstrip() + "\n", "err")
-                    self.show_status("Stopped with an error - see the log.", (), ERR)
-                    self.log_text.see("end")
+                    self.report_error(event[1])
                 elif kind == "result":
                     self.finish(*event[1])
                 elif kind == "done":
@@ -1844,12 +2231,50 @@ class App(tk.Tk):
         self.after(120, self._drain)
 
     def append_log(self, text, tag=None):
+        """Write a log line. Arabic in it is shaped and ordered first, and drawn
+        with a font that has the glyphs, so nothing shows up as garbage."""
+        text = str(text)
+        has_arabic = _has_arabic(text)
+        if has_arabic:
+            text = vis(text)
+            tags = tuple(one for one in (tag, "ar") if one)
+        else:
+            tags = tag or ()
         self.log_text.configure(state="normal")
-        self.log_text.insert("end", text, tag or ())
+        self.log_text.insert("end", text, tags)
         self.log_text.see("end")
         self.log_text.configure(state="disabled")
 
-    def finish(self, questions_pdf, ms_pdf, failed):
+    def report_error(self, detail, headline=None):
+        """Show a failure inside the window, in the language on screen.
+
+        The short sentence goes in a dialog; the whole traceback goes in the log
+        below it, shaped, so nothing depends on a console code page.
+        """
+        detail = str(detail or "").strip()
+        # the last non-empty line of a traceback is the real error; that is the
+        # sentence the dialog shows, the rest stays in the log.
+        lines = [line.strip() for line in detail.splitlines() if line.strip()]
+        first = lines[-1] if lines else ""
+        if len(first) > 400:
+            first = first[:400] + " ..."
+        self.append_log(detail + "\n", "err")
+        self.show_status("Stopped with an error - see the log.", (), ERR)
+        try:
+            self.log_text.see("end")
+        except Exception:
+            pass
+        template = tr("The run stopped:\n%s\n\nThe full details are in the log "
+                      "under it.")
+        message = vis(template.replace("%s", first))
+        if headline:
+            message = vis(tr(headline)) + "\n\n" + message
+        try:
+            messagebox.showerror(APP_TITLE, message, parent=self)
+        except Exception:
+            pass
+
+    def finish(self, questions_pdf, ms_pdf, failed, questions=None):
         self.refresh_status()
         if questions_pdf:
             self.last_output = str(Path(questions_pdf).parent)
@@ -1862,10 +2287,12 @@ class App(tk.Tk):
                 self.append_log("  %d paper%s skipped: %s\n"
                                 % (len(failed), "" if len(failed) == 1 else "s",
                                    ", ".join(failed)), "warn")
+            self._papers_done(questions_pdf, ms_pdf, questions)
             if self.open_when_done.get():
                 self.open_path(self.last_output)
         elif failed:
             self.show_status("Nothing written - see the log.", (), ERR)
+            self._papers_done(None, None, None)
 
     # ------------------------------------------------------------ buttons
     def on_open_output(self):
@@ -1895,6 +2322,7 @@ class App(tk.Tk):
 
 
 def main():
+    utf8_streams()
     set_language_globals(load_language())
     found = find_engine()
     if not found:
@@ -1913,6 +2341,13 @@ def main():
         messagebox.showerror(APP_TITLE,
                              T("%s\n\nInstall it once with:\n\n    python -m pip "
                                 "install pymupdf", exc or "PyMuPDF is missing."))
+        return 2
+    except Exception:
+        root = tk.Tk()
+        root.withdraw()
+        messagebox.showerror(APP_TITLE,
+                             vis(tr("The pack script could not be opened:\n\n%s")
+                                 .replace("%s", traceback.format_exc(limit=1).strip())))
         return 2
     app = App(engine, found[0])
     app.append_log("Engine: %s   (v%s)\n"
