@@ -4,7 +4,7 @@
 #  Usage from a link (one line in PowerShell):
 #    irm https://is.gd/pastpack | iex
 #  Fallback, the same file on its direct URL:
-#    irm https://raw.githubusercontent.com/Sudabox/cambridge-paper-pack/main/run.ps1 | iex
+#    irm https://raw.githubusercontent.com/Sudabox/IGPack/main/run.ps1 | iex
 #
 #  Or from a file on disk: right-click -> Run with PowerShell
 #
@@ -37,7 +37,7 @@ $ErrorActionPreference = 'Continue'
 # ---------------------------------------------------------------------
 # Repo location - change only if the account or repo name changes
 # ---------------------------------------------------------------------
-$RepoRaw    = 'https://raw.githubusercontent.com/Sudabox/cambridge-paper-pack/main'
+$RepoRaw    = 'https://raw.githubusercontent.com/Sudabox/IGPack/main'
 $GuiFile    = 'cambridge_pack_gui.py'
 $EngineFile = 'cambridge_question_pack.py'
 $BatFile    = 'Run-Cambridge-Pack.bat'
