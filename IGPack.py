@@ -35,7 +35,7 @@ from tkinter import filedialog, messagebox, ttk
 
 APP_TITLE = "IGPack"
 APP_FOLDER = "PastPack"       # the folder its papers live in: never renamed
-APP_VERSION = "1.60"
+APP_VERSION = "1.63"
 
 
 def utf8_streams():
@@ -75,181 +75,181 @@ AR = {
     "Papers": "الأوراق",
     "Options": "الخيارات",
     "Run": "التشغيل",
-    "Choose the subject the pack is built from": "اختار المادة اللي الحزمة هتتبني منها",
+    "Choose the subject the pack is built from": "اختر المادة التي ستُبنى منها الحزمة",
     "Tick the years, the sessions and the paper codes":
-        "علّم على السنوات والجلسات وأكواد الأوراق",
-    "How many questions, and where the PDFs go": "عدد الأسئلة، وفين الملفات تتكتب",
-    "One button builds the pack": "زرار واحد يبني الحزمة",
+        "حدّد السنوات والدورات وأكواد الأوراق",
+    "How many questions, and where the PDFs go": "عدد الأسئلة ومكان حفظ الملفات",
+    "One button builds the pack": "زر واحد يبني الحزمة",
 
     # subject tab
     "Pick the subject first. Everything on the Papers tab belongs to it.":
-        "اختار المادة الأول. كل حاجة في تاب الأوراق بتتبعها.",
+        "اختر المادة أولًا. كل ما في تبويب الأوراق يتبعها.",
     "Next: Papers  >": "التالي: الأوراق  <",
-    "How it works": "إزاي بيشتغل",
-    "1.  Subject  -  pick the subject.": "1.  المادة  -  اختار المادة.",
+    "How it works": "طريقة العمل",
+    "1.  Subject  -  pick the subject.": "1.  المادة  -  اختر المادة.",
     "2.  Papers  -  tick the years, the sessions and the paper codes.":
-        "2.  الأوراق  -  علّم على السنوات والجلسات وأكواد الأوراق.",
+        "2.  الأوراق  -  حدّد السنوات والدورات وأكواد الأوراق.",
     "3.  Options  -  every question, the first few, or a list you type; where the PDFs go.":
-        "3.  الخيارات  -  كل الأسئلة، أو الأول شوية، أو قائمة بتكتبها بنفسك؛ وفولدر الحفظ.",
+        "3.  الخيارات  -  كل الأسئلة، أو أوائلها، أو قائمة تكتبها بنفسك؛ ومجلد الحفظ.",
     "4.  Run  -  one button. It fetches what it needs, cuts the questions "
     "out and writes <code>-questions.pdf and <code>-mark-scheme.pdf, "
     "the same names the script always used.":
-        "4.  التشغيل  -  زرار واحد: بيقرا الأوراق، ويقص الأسئلة، ويكتب الملفين "
-        "بأسماء السكربت نفسها.",
+        "4.  التشغيل  -  زر واحد: يقرأ الأوراق، ويقص الأسئلة، ويكتب الملفين "
+        "بالأسماء نفسها.",
     "Level: %s.  Papers for this subject are chosen on the Papers tab, "
     "then Generate on the Run tab cuts the questions out and writes the "
     "two PDFs with the same names the script always uses.":
-        "المستوى: %s.  أوراق المادة دي بتتحدد في تاب الأوراق، وبعدين زرار «اعمل الحزمة» "
-        "في تاب التشغيل بيقص الأسئلة ويكتب الملفين بنفس أسماء السكربت.",
+        "المستوى: %s.  تُحدَّد أوراق هذه المادة في تبويب الأوراق، ثم يقص زر «إنشاء الحزمة» "
+        "في تبويب التشغيل الأسئلة ويكتب الملفين بالأسماء نفسها.",
     "Paper folder: %s\n%d files already there, %s.":
-        "فولدر الأوراق: %s\nفيه %d ملف بالفعل، بحجم %s.",
+        "مجلد الأوراق: %s\nفيه %d ملف، بحجم %s.",
 
     # papers tab
     "Years": "السنوات",
     "Click a year to tick it. The years load by themselves when you pick a "
     "subject; Scan asks the sites again. Offline, type a year and press Add.":
-        "دوس على السنة عشان تعلّمها. السنوات بتتحمّل لوحدها أول ما تختار المادة، "
-        "وزرار المسح بيسأل المواقع تاني. من غير إنترنت اكتبها واضغط «ضيف».",
+        "اضغط على السنة لتحديدها. تُحمَّل السنوات تلقائيًا عند اختيار المادة، "
+        "وزر البحث يسأل المواقع مجددًا. دون اتصال، اكتب السنة واضغط «إضافة».",
     "Ticked years are the ones that will be generated.":
-        "السنوات المعلّمة هي اللي هتتولد.",
-    "Scan years": "اسأل عن السنوات",
-    "Add": "ضيف",
-    "Remove ticked": "امسح اللي متعلّم",
-    "Newest first": "الأحدث الأول",
+        "السنوات المحددة هي التي ستُولَّد.",
+    "Scan years": "بحث السنوات",
+    "Add": "إضافة",
+    "Remove ticked": "حذف المحدد",
+    "Newest first": "الأحدث أولًا",
     "Retry": "إعادة المحاولة",
-    "Searching for years ...": "بيدوّر على السنوات ...",
+    "Searching for years ...": "جارٍ البحث عن السنوات ...",
     "Could not read the years. Check the internet, then press Retry.":
-        "معرفتش أقرا السنوات. اتأكد من الإنترنت وبعدين دوس «إعادة المحاولة».",
+        "تعذّرت قراءة السنوات. تحقق من الاتصال ثم اضغط «إعادة المحاولة».",
     "No years came back from the sites. Press Retry, or type a year and press Add.":
-        "مفيش سنوات رجعت من المواقع. دوس «إعادة المحاولة»، أو اكتب السنة ودوس «ضيف».",
-    "Could not read the years.": "معرفتش أقرا السنوات.",
+        "لم تُرجع المواقع أي سنوات. اضغط «إعادة المحاولة»، أو اكتب السنة واضغط «إضافة».",
+    "Could not read the years.": "تعذّرت قراءة السنوات.",
     "Pick the year and the session here, then press Generate. The questions PDF "
     "and the mark scheme go to the output folder.":
-        "اختار السنة والجلسة هنا، وبعدين دوس Generate. ملف الأسئلة وملف الإجابات "
-        "بيروحوا لفولدر الإخراج.",
+        "اختر السنة والدورة هنا، ثم اضغط «إنشاء». يُحفظ ملف الأسئلة وملف الإجابات "
+        "في مجلد الإخراج.",
     "Year:": "السنة:",
-    "Session:": "الجلسة:",
-    "Pick a year first.": "اختار سنة الأول.",
+    "Session:": "الدورة:",
+    "Pick a year first.": "اختر سنة أولًا.",
     "Pick a session: May/June, October/November or February/March.":
-        "اختار جلسة: مايو/يونيو، أكتوبر/نوفمبر، أو فبراير/مارس.",
-    "Tick at least one paper code below.": "علّم على ورقة واحدة على الأقل تحت.",
+        "اختر دورة: مايو/يونيو، أكتوبر/نوفمبر، أو فبراير/مارس.",
+    "Tick at least one paper code below.": "حدّد ورقة واحدة على الأقل في الأسفل.",
     "Done: %s.": "تم التوليد: %s.",
     "Nothing was written - see the log on the Run tab.":
-        "مفيش ملفات اتكتبت — شوف السجل في تاب التشغيل.",
-    "No years came back from the sites.": "مفيش سنوات رجعت من المواقع.",
+        "لم تُكتب أي ملفات — راجع السجل في تبويب التشغيل.",
+    "No years came back from the sites.": "لم تُرجع المواقع أي سنوات.",
     "One row per year. Scan fills this from the sites;\n"
     "offline, type a year in the box above and press Add.\n"
     "Newest first puts the latest session on top.":
-        "كل سنة في سطر. زرار المسح بيجيبها من المواقع؛\n"
-        "ولو مفيش إنترنت اكتب السنة في الخانة فوق واضغط «ضيف».\n"
-        "والأحدث الأول بيخلّي آخر سنة في القايمة.",
-    "Sessions": "الجلسات",
+        "كل سنة في سطر. زر البحث يجلبها من المواقع؛\n"
+        "ودون اتصال اكتب السنة في الحقل بالأعلى واضغط «إضافة».\n"
+        "و«الأحدث أولًا» يضع آخر سنة في القائمة.",
+    "Sessions": "الدورات",
     "May/June": "مايو/يونيو",
     "October/November": "أكتوبر/نوفمبر",
     "February/March": "فبراير/مارس",
     "Paper codes": "أكواد الأوراق",
     "Tick the components to cut. Check availability marks the ones "
     "this subject really has.":
-        "علّم على الأجزاء اللي عايز تقصها. زرار التحقق بيعلّم اللي المادة دي فيها فعلاً.",
-    "Check availability": "اتأكد من المتاح",
+        "حدّد الأجزاء التي تريد قصها. زر التحقق يحدّد ما هو متاح فعلًا لهذه المادة.",
+    "Check availability": "تحقق من المتاح",
     "All": "الكل",
-    "None": "امسح الكل",
-    "Will be generated": "اللي هيتولد",
+    "None": "حذف الكل",
+    "Will be generated": "ما سيُولَّد",
     "Nothing chosen yet: tick a year, a session and at least one paper code.":
-        "لسه مفيش اختيار: علّم سنة وجلسة وكود ورقة واحد على الأقل.",
+        "لا يوجد اختيار بعد: حدّد سنة ودورة وكود ورقة واحدًا على الأقل.",
     "No year ticked yet: click a year in the list above (or type one and "
     "press Add).":
-        "لسه مفيش سنة معلّمة: دوس على السنة في القايمة فوق، "
-        "أو اكتبها في الخانة واضغط «ضيف».",
+        "لا توجد سنة محددة بعد: اضغط على السنة في القائمة بالأعلى، "
+        "أو اكتبها في الحقل واضغط «إضافة».",
     "No session ticked yet: tick May/June, October/November or February/March.":
-        "لسه مفيش جلسة معلّمة: علّم على مايو/يونيو أو أكتوبر/نوفمبر أو فبراير/مارس.",
+        "لا توجد دورة محددة بعد: حدّد مايو/يونيو أو أكتوبر/نوفمبر أو فبراير/مارس.",
     "No paper code ticked yet: tick at least one component.":
-        "لسه مفيش كود ورقة معلّم: علّم على كود واحد على الأقل.",
+        "لا يوجد كود ورقة محدد بعد: حدّد كودًا واحدًا على الأقل.",
     "The run stopped:\n%s\n\nThe full details are in the log under it.":
-        "التشغيل وقف:\n%s\n\nالتفاصيل كلها في السجل اللي تحت.",
+        "توقف التشغيل:\n%s\n\nالتفاصيل كاملة في السجل بالأسفل.",
     "The language could not be switched. Everything you picked is still there; "
     "the details are in the log.":
-        "اللغة ماقدرتش تتغيّر. كل اختياراتك زي ما هي، والتفاصيل في السجل.",
+        "تعذّر تغيير اللغة. اختياراتك كما هي، والتفاصيل في السجل.",
     "The pack script could not be opened:\n\n%s":
-        "ملف السكربت ماقدرش يتفتح:\n\n%s",
+        "تعذّر فتح ملف المحرك:\n\n%s",
 
     # options tab
     "Questions": "الأسئلة",
     "The same three choices the script's question menu offers: "
     "whole questions, the first few, or a list you type.":
-        "نفس التلات اختيارات اللي قائمة السكربت بتعرضها: أسئلة كاملة، "
-        "أو الأول شوية، أو قائمة بتكتبها بنفسك.",
+        "الاختيارات الثلاثة نفسها في قائمة المحرك: أسئلة كاملة، "
+        "أو أوائلها، أو قائمة تكتبها بنفسك.",
     "Every question in each paper": "كل سؤال في كل ورقة",
     "First": "أول",
     "whole questions of each paper": "أسئلة كاملة من كل ورقة",
-    "These": "دول",
+    "These": "هذه",
     "e.g. 1-5, 7a, 9(b)  -  same as the script accepts":
-        "مثال: 1-5, 7a, 9(b)  -  زي ما السكربت بيقبل",
+        "مثال: 1-5, 7a, 9(b)  -  كما يقبلها المحرك",
     "Output": "المخرجات",
-    "Folder": "الفولدر",
-    "Browse": "اختار",
-    "Open the folder when the pack is written": "افتح الفولدر لما الحزمة تتكتب",
+    "Folder": "المجلد",
+    "Browse": "اختر",
+    "Open the folder when the pack is written": "افتح المجلد عند كتابة الحزمة",
     "Extras": "إضافات",
-    "Write the mark scheme PDF as well": "اكتب ملف الإجابات (mark scheme) كمان",
+    "Write the mark scheme PDF as well": "اكتب ملف الإجابات أيضًا",
     "Debug: log what the script detects in each paper":
-        "تشخيص: سجّل اللي السكربت بيلاقيه في كل ورقة",
-    "Paper folder": "فولدر الأوراق",
+        "تشخيص: سجّل ما يجده المحرك في كل ورقة",
+    "Paper folder": "مجلد الأوراق",
     "Downloaded papers are kept here and never fetched twice.":
-        "الأوراق المنزّلة بتتخزن هنا وما بتتنزّلش تاني.",
-    "Clear downloaded papers": "امسح الأوراق المنزّلة",
+        "تُحفظ الأوراق المنزّلة هنا ولا تُنزَّل مجددًا.",
+    "Clear downloaded papers": "حذف الأوراق المنزّلة",
 
     # run tab
     "Generate": "التوليد",
     "One button. It reads every chosen paper, cuts the questions out, "
     "and writes the questions PDF and the mark scheme PDF.":
-        "زرار واحد. بيقرا كل ورقة مختارة، ويقص الأسئلة، ويكتب ملف الأسئلة "
+        "زر واحد. يقرأ كل ورقة مختارة، ويقص الأسئلة، ويكتب ملف الأسئلة "
         "وملف الإجابات.",
-    "Generate pack": "اعمل الحزمة",
+    "Generate pack": "إنشاء الحزمة",
     "Ready.": "جاهز.",
     "Log": "السجل",
-    "Open output folder": "افتح فولدر النتائج",
+    "Open output folder": "افتح مجلد النتائج",
     "Copy log": "انسخ السجل",
-    "Clear log": "امسح السجل",
-    "Log copied.": "اتنسخ السجل.",
-    "Starting ...": "بيبدأ ...",
-    "Done: %s": "خلص: %s",
-    "Nothing written - see the log.": "مفيش حاجة اتكتبت - شوف السجل.",
-    "Stopped with an error - see the log.": "وقف بخطأ - شوف السجل.",
-    "%d years found.": "السنوات اللي اتلاقت: %d",
+    "Clear log": "حذف السجل",
+    "Log copied.": "نُسخ السجل.",
+    "Starting ...": "جارٍ البدء ...",
+    "Done: %s": "انتهى: %s",
+    "Nothing written - see the log.": "لم يُكتب شيء - راجع السجل.",
+    "Stopped with an error - see the log.": "توقف بخطأ - راجع السجل.",
+    "%d years found.": "السنوات الموجودة: %d",
     "%d paper codes for %s %d.": "أكواد أوراق %s %d: %d",
-    "Scanning years for %s ...": "بيسأل عن سنوات %s ...",
-    "Checking papers for %s %s %d ...": "بيتحقق من أوراق %s %s %d ...",
-    "Generating %d packs ...": "بيولّد %d حزمة ...",
-    "Reading %s  (%d of %d)": "بيقرا %s  (%d من %d)",
-    "Building the PDFs ...": "بيبني الملفات ...",
+    "Scanning years for %s ...": "جارٍ البحث عن سنوات %s ...",
+    "Checking papers for %s %s %d ...": "جارٍ التحقق من أوراق %s %s %d ...",
+    "Generating %d packs ...": "جارٍ إنشاء %d حزمة ...",
+    "Reading %s  (%d of %d)": "جارٍ قراءة %s  (%d من %d)",
+    "Building the PDFs ...": "جارٍ إنشاء الملفات ...",
 
     "on": "مفعّل",
-    "off": "مقفول",
+    "off": "معطّل",
     "every question": "كل الأسئلة",
 
     # dialogs
     "Type a four-digit year, e.g. 2021.": "اكتب سنة بأربع أرقام، مثال 2021.",
-    "Tick a year first (or Add one).": "علّم على سنة الأول (أو ضيف واحدة).",
-    "Tick a session first.": "علّم على جلسة الأول.",
+    "Tick a year first (or Add one).": "حدّد سنة أولًا (أو أضف واحدة).",
+    "Tick a session first.": "حدّد دورة أولًا.",
     "Nothing to generate.\n\nTick at least one year on the Papers tab, one "
     "session, and one paper code.":
-        "مفيش حاجة تتولد.\n\nعلّم سنة واحدة على الأقل في تاب الأوراق، وجلسة، وكود ورقة.",
+        "لا يوجد ما يُنشأ.\n\nحدّد سنة واحدة على الأقل في تبويب الأوراق، ودورة، وكود ورقة.",
     "%d papers will be downloaded and cut. That takes a while "
     "the first time.\n\nCarry on?":
-        "هيتنزّل ويتقص %d ورقة. أول مرة بياخد وقت.\n\nنكمل؟",
-    "Cannot use that output folder:\n%s": "مش قادر أستخدم فولدر الحفظ ده:\n%s",
+        "سيُنزَّل ويُقص %d ورقة. يستغرق ذلك وقتًا في المرة الأولى.\n\nهل نكمل؟",
+    "Cannot use that output folder:\n%s": "تعذّر استخدام مجلد الحفظ هذا:\n%s",
     "Delete %d downloaded papers (%s)?\n\nThey will be downloaded "
     "again the next time they are needed.":
-        "أمسح %d ورقة منزّلة (%s)؟\n\nهتتنزّل تاني لما نحتاجها.",
-    "The paper folder is already empty.": "فولدر الأوراق فاضي أصلاً.",
-    "Where should the PDFs go?": "فين الملفات تتكتب؟",
+        "حذف %d ورقة منزّلة (%s)؟\n\nستُنزَّل مجددًا عند الحاجة.",
+    "The paper folder is already empty.": "مجلد الأوراق فارغ أصلًا.",
+    "Where should the PDFs go?": "أين تُحفظ الملفات؟",
     "The pack script was not found.\n\nPut cambridge_question_pack.py (v6.10) in "
     "the same folder as this window:\n\n%s":
-        "ملف السكربت مش موجود.\n\nحط cambridge_question_pack.py (v6.10) في نفس "
-        "فولدر الواجهة:\n\n%s",
+        "ملف المحرك غير موجود.\n\nضع cambridge_question_pack.py (v6.10) في "
+        "مجلد الواجهة نفسه:\n\n%s",
     "%s\n\nInstall it once with:\n\n    python -m pip "
     "install pymupdf":
-        "%s\n\nسطّبها مرة واحدة بالأمر ده:\n\n    python -m pip install pymupdf",
+        "%s\n\nثبّتها مرة واحدة بهذا الأمر:\n\n    python -m pip install pymupdf",
 }
 
 
@@ -717,7 +717,7 @@ FONTS = {
 # ---------------------------------------------------------------- colours
 THEMES = {
     "aero": dict(
-        label="Aero Light",
+        label="Aero Light", label_ar="فاتح",
         BG="#E8F0F6", PANEL="#FFFFFF", INK="#0E2233", MUTED="#5B7284",
         ACCENT="#0E7C7B", ACCENT_DK="#0A5F5E", ACCENT_SOFT="#E2F2F1",
         ACCENT_PICK="#CDE8E6", LINE="#D6E2EA", HEADER="#16202B",
@@ -729,9 +729,24 @@ THEMES = {
                ("#9B7EDE", "#6B46C1"), ("#57C785", "#2E9E63"),
                ("#F0B54A", "#C97F1E"), ("#F07167", "#C0392B"),
                ("#7B93A8", "#456077"), ("#E88BB4", "#B34C7D")),
+        ON_COLOR="#FFFFFF", CONTROL_LINE="#C3CBD5", TRACK="#E3E7ED",
+        DISABLED_BG="#EDF0F4", DISABLED_LINE="#DFE6EC", DISABLED_FG="#A7B0BA",
+        DEAD_BG="#F1F4F6", DEAD_LINE="#DFE6EC", DEAD_FG="#A9B4BE",
+        USED_BG="#E6EBF0", USED_ART_BG="#EFF3F6", USED_LINE="#C3CED7",
+        USED_FG="#7C8A96", DEAD_GLASS_TOP="#CBD5DD", DEAD_GLASS_BOT="#A9B4BE",
+        SHADOW_INK="#08171F", ART_SUB="#E6F5F3", TILE_SHADOW="#0F2A3D",
+        CRUMB_DARK="#0E7C7B", CRUMB_DARK_HOVER="#15918E",
+        CRUMB_LIGHT="#CDE8E6", CRUMB_LIGHT_HOVER="#B7DDD9",
+        CRUMB_LIGHT_FG="#0A4F4E", CRUMB_MUTED="#9FC6C3", CRUMB_SEP="#BFE3DF",
+        SIDEBAR_MUTED="#7C8A97", SIDEBAR_FAINT="#6C7A89",
+        ROW_BG="#F7F9FB", ROW_SELECTED="#E4EFFB", ROW_MUTED="#9AA5B1",
+        DOT_IDLE="#C9D4E0", SCROLL_BG="#EDF1F5", SCROLL_CORNER="#E3E9EF",
+        RULER="#7A8794", RULER_FG="#5C6874", PREVIEW_BODY="#8D97A3",
+        PREVIEW=dict(desk="#DDE6ED", page="#FFFFFF", edge="#C7D4DF",
+                     shadow="#BCCBD8", ink="#8B99A7"),
     ),
     "dark": dict(
-        label="Dark Mode",
+        label="Dark Mode", label_ar="ليلي",
         BG="#0E141A", PANEL="#161E27", INK="#E9EFF5", MUTED="#93A3B2",
         ACCENT="#3AC6C2", ACCENT_DK="#26A5A2", ACCENT_SOFT="#12302F",
         ACCENT_PICK="#17403E", LINE="#263241", HEADER="#0A0F14",
@@ -743,9 +758,24 @@ THEMES = {
                ("#A78BE8", "#5B3AA8"), ("#57D08D", "#1E7A4A"),
                ("#EFC05C", "#A87A12"), ("#F07B72", "#9B2C24"),
                ("#7E93A8", "#33465A"), ("#E68FB6", "#8E3D63")),
+        ON_COLOR="#FFFFFF", CONTROL_LINE="#3A4756", TRACK="#232F3B",
+        DISABLED_BG="#1B242E", DISABLED_LINE="#263241", DISABLED_FG="#5F7183",
+        DEAD_BG="#141C25", DEAD_LINE="#263241", DEAD_FG="#5F7183",
+        USED_BG="#1B242E", USED_ART_BG="#18212C", USED_LINE="#2E3D4F",
+        USED_FG="#7E93A8", DEAD_GLASS_TOP="#33465A", DEAD_GLASS_BOT="#263241",
+        SHADOW_INK="#04070A", ART_SUB="#CDE8E6", TILE_SHADOW="#04070A",
+        CRUMB_DARK="#0F7F7C", CRUMB_DARK_HOVER="#15918E",
+        CRUMB_LIGHT="#CDE8E6", CRUMB_LIGHT_HOVER="#B7DDD9",
+        CRUMB_LIGHT_FG="#0A4F4E", CRUMB_MUTED="#6FA8A4", CRUMB_SEP="#8FC4C0",
+        SIDEBAR_MUTED="#7E93A8", SIDEBAR_FAINT="#63798D",
+        ROW_BG="#121A22", ROW_SELECTED="#12302F", ROW_MUTED="#7E93A8",
+        DOT_IDLE="#33465A", SCROLL_BG="#1B242E", SCROLL_CORNER="#232F3B",
+        RULER="#7E93A8", RULER_FG="#93A3B2", PREVIEW_BODY="#3A4756",
+        PREVIEW=dict(desk="#0A0E13", page="#1E2937", edge="#35465A",
+                     shadow="#04070A", ink="#8B9CAE"),
     ),
     "warm": dict(
-        label="Warm",
+        label="Warm", label_ar="رملي",
         BG="#F5EFE6", PANEL="#FFFCF7", INK="#2E2620", MUTED="#7C6B59",
         ACCENT="#B07D2B", ACCENT_DK="#8A6120", ACCENT_SOFT="#F6EBD8",
         ACCENT_PICK="#EADCC0", LINE="#E6DACA", HEADER="#2A2320",
@@ -757,6 +787,21 @@ THEMES = {
                ("#A88BB8", "#6B4A80"), ("#8FAE6A", "#4F7434"),
                ("#D9A24A", "#9A6B18"), ("#C97B5A", "#8A3F26"),
                ("#8E9AA6", "#4A5A68"), ("#C98FA8", "#8A3F58")),
+        ON_COLOR="#FFFFFF", CONTROL_LINE="#D3C2AB", TRACK="#EFE6DA",
+        DISABLED_BG="#F1E9DC", DISABLED_LINE="#E6DACA", DISABLED_FG="#B3A189",
+        DEAD_BG="#F3EDE2", DEAD_LINE="#E6DACA", DEAD_FG="#B3A189",
+        USED_BG="#EFE6DA", USED_ART_BG="#F6F0E6", USED_LINE="#DCCDB8",
+        USED_FG="#9C8B77", DEAD_GLASS_TOP="#D3C2AB", DEAD_GLASS_BOT="#B3A189",
+        SHADOW_INK="#2A2320", ART_SUB="#F6EBD8", TILE_SHADOW="#2A2320",
+        CRUMB_DARK="#0E7C7B", CRUMB_DARK_HOVER="#15918E",
+        CRUMB_LIGHT="#CDE8E6", CRUMB_LIGHT_HOVER="#B7DDD9",
+        CRUMB_LIGHT_FG="#0A4F4E", CRUMB_MUTED="#9FC6C3", CRUMB_SEP="#BFE3DF",
+        SIDEBAR_MUTED="#B7A68F", SIDEBAR_FAINT="#9C8B77",
+        ROW_BG="#FBF6EE", ROW_SELECTED="#F6EBD8", ROW_MUTED="#9C8B77",
+        DOT_IDLE="#DCCDB8", SCROLL_BG="#EFE6DA", SCROLL_CORNER="#E6DACB",
+        RULER="#9C8B77", RULER_FG="#7C6B59", PREVIEW_BODY="#B3A189",
+        PREVIEW=dict(desk="#E8DDCC", page="#FFFCF7", edge="#DCCDB8",
+                     shadow="#D3C2AB", ink="#9C8B77"),
     ),
 }
 THEME_ORDER = ("aero", "dark", "warm")
@@ -765,7 +810,22 @@ THEME = "aero"
 BG = PANEL = INK = MUTED = ACCENT = ACCENT_DK = ACCENT_SOFT = ACCENT_PICK = ""
 LINE = HEADER = SIDEBAR = SIDE_HOVER = SIDE_TEXT = SIDE_LINE = ""
 TAB_IDLE = TAB_HOVER = OK = WARN = ERR = GOLD = GO = GO_DK = SOFT = ""
+ON_COLOR = CONTROL_LINE = TRACK = ""
+DISABLED_BG = DISABLED_LINE = DISABLED_FG = ""
+DEAD_BG = DEAD_LINE = DEAD_FG = USED_BG = USED_ART_BG = USED_LINE = ""
+USED_FG = DEAD_GLASS_TOP = DEAD_GLASS_BOT = SHADOW_INK = ART_SUB = ""
+TILE_SHADOW = CRUMB_DARK = CRUMB_DARK_HOVER = CRUMB_LIGHT = ""
+CRUMB_LIGHT_HOVER = CRUMB_LIGHT_FG = CRUMB_MUTED = CRUMB_SEP = ""
+SIDEBAR_MUTED = SIDEBAR_FAINT = ROW_BG = ROW_SELECTED = ROW_MUTED = ""
+DOT_IDLE = SCROLL_BG = SCROLL_CORNER = RULER = RULER_FG = PREVIEW_BODY = ""
+PREVIEW = THEMES["aero"]["PREVIEW"]
 GLASS = THEMES["aero"]["GLASS"]
+
+
+def theme_label(code):
+    """The theme name in the language on screen."""
+    one = THEMES.get(code) or THEMES["aero"]
+    return one.get("label_ar", one["label"]) if RTL else one["label"]
 
 
 def apply_theme(code):
@@ -773,6 +833,14 @@ def apply_theme(code):
     global THEME, BG, PANEL, INK, MUTED, ACCENT, ACCENT_DK, ACCENT_SOFT
     global ACCENT_PICK, LINE, HEADER, SIDEBAR, SIDE_HOVER, SIDE_TEXT, SIDE_LINE
     global TAB_IDLE, TAB_HOVER, OK, WARN, ERR, GOLD, GO, GO_DK, SOFT, GLASS
+    global ON_COLOR, CONTROL_LINE, TRACK, DISABLED_BG, DISABLED_LINE
+    global DISABLED_FG, DEAD_BG, DEAD_LINE, DEAD_FG, USED_BG, USED_ART_BG
+    global USED_LINE, USED_FG, DEAD_GLASS_TOP, DEAD_GLASS_BOT, SHADOW_INK
+    global ART_SUB, TILE_SHADOW, CRUMB_DARK, CRUMB_DARK_HOVER, CRUMB_LIGHT
+    global CRUMB_LIGHT_HOVER, CRUMB_LIGHT_FG, CRUMB_MUTED, CRUMB_SEP
+    global SIDEBAR_MUTED, SIDEBAR_FAINT, ROW_BG, ROW_SELECTED, ROW_MUTED
+    global DOT_IDLE, SCROLL_BG, SCROLL_CORNER, RULER, RULER_FG, PREVIEW_BODY
+    global PREVIEW
     if code not in THEMES:
         code = "aero"
     THEME = code
@@ -786,6 +854,26 @@ def apply_theme(code):
     TAB_HOVER = one["TAB_HOVER"]; OK = one["OK"]; WARN = one["WARN"]
     ERR = one["ERR"]; GOLD = one["GOLD"]; GO = one["GO"]; GO_DK = one["GO_DK"]
     SOFT = one["SOFT"]; GLASS = one["GLASS"]
+    ON_COLOR = one["ON_COLOR"]; CONTROL_LINE = one["CONTROL_LINE"]
+    TRACK = one["TRACK"]; DISABLED_BG = one["DISABLED_BG"]
+    DISABLED_LINE = one["DISABLED_LINE"]; DISABLED_FG = one["DISABLED_FG"]
+    DEAD_BG = one["DEAD_BG"]; DEAD_LINE = one["DEAD_LINE"]
+    DEAD_FG = one["DEAD_FG"]; USED_BG = one["USED_BG"]
+    USED_ART_BG = one["USED_ART_BG"]; USED_LINE = one["USED_LINE"]
+    USED_FG = one["USED_FG"]; DEAD_GLASS_TOP = one["DEAD_GLASS_TOP"]
+    DEAD_GLASS_BOT = one["DEAD_GLASS_BOT"]; SHADOW_INK = one["SHADOW_INK"]
+    ART_SUB = one["ART_SUB"]; TILE_SHADOW = one["TILE_SHADOW"]
+    CRUMB_DARK = one["CRUMB_DARK"]; CRUMB_DARK_HOVER = one["CRUMB_DARK_HOVER"]
+    CRUMB_LIGHT = one["CRUMB_LIGHT"]
+    CRUMB_LIGHT_HOVER = one["CRUMB_LIGHT_HOVER"]
+    CRUMB_LIGHT_FG = one["CRUMB_LIGHT_FG"]; CRUMB_MUTED = one["CRUMB_MUTED"]
+    CRUMB_SEP = one["CRUMB_SEP"]; SIDEBAR_MUTED = one["SIDEBAR_MUTED"]
+    SIDEBAR_FAINT = one["SIDEBAR_FAINT"]; ROW_BG = one["ROW_BG"]
+    ROW_SELECTED = one["ROW_SELECTED"]; ROW_MUTED = one["ROW_MUTED"]
+    DOT_IDLE = one["DOT_IDLE"]; SCROLL_BG = one["SCROLL_BG"]
+    SCROLL_CORNER = one["SCROLL_CORNER"]; RULER = one["RULER"]
+    RULER_FG = one["RULER_FG"]; PREVIEW_BODY = one["PREVIEW_BODY"]
+    PREVIEW = one["PREVIEW"]
 
 
 def theme_is_dark():
@@ -1613,6 +1701,14 @@ def embedded_engine():
     return target
 
 
+def embedded_version():
+    """The version of the engine this file carries, as a tuple."""
+    try:
+        return tuple(int(piece) for piece in EMBEDDED_ENGINE_VERSION.split("."))
+    except Exception:
+        return (0,)
+
+
 def engine_folder():
     """Where the carried engine is unpacked: the app's own folder in AppData."""
     try:
@@ -1719,7 +1815,7 @@ class ProgressBar(tk.Canvas):
         if width < 8 or height < 4:
             return
         radius = height / 2.0
-        rounded_rect(self, 0, 0, width, height, radius, "#E3E7ED")
+        rounded_rect(self, 0, 0, width, height, radius, TRACK)
         if self._busy:
             block = max(70, width // 5)
             left = int((width + block) * (self._tick / 24.0)) - block
@@ -1938,8 +2034,8 @@ class PillButton(tk.Canvas):
     def kinds(cls):
         """The button colours of the theme on screen right now."""
         return {
-            "primary": (ACCENT, ACCENT_DK, "#FFFFFF"),
-            "go": (GO, GO_DK, "#FFFFFF"),
+            "primary": (ACCENT, ACCENT_DK, ON_COLOR),
+            "go": (GO, GO_DK, ON_COLOR),
             "ghost": (mix(PANEL, ACCENT, 0.06), mix(PANEL, ACCENT, 0.18), INK),
             "quiet": (PANEL, mix(PANEL, LINE, 0.6), INK),
         }
@@ -2055,14 +2151,14 @@ class PillButton(tk.Canvas):
         sink = getattr(self, "_sink", 0.0)
         down = sink * 2.0                # the whole face drops two pixels
         if not self._enabled:
-            fill = "#EDF0F4"
-            fore = "#A7B0BA"
+            fill = DISABLED_BG
+            fore = DISABLED_FG
         else:
             fill = mix(self.fill, self.hover, level)
             if sink:
                 fill = shade(fill, 1.0 - 0.09 * sink)
             fore = self.fore
-            if level > 0.05 and self.fill == "#FFFFFF":
+            if level > 0.05 and self.fill == ON_COLOR:
                 rounded_rect(self, 0.5, 0.5 + down, width - 0.5, height - 0.5 + down,
                              self.radius + 1, "",
                              mix(PANEL, ACCENT, 0.25 * level), 1)
@@ -2082,14 +2178,39 @@ class CrumbBar(tk.Canvas):
     does nothing.  The box is exactly as wide as the path inside it.
     """
 
-    DARK = "#0E7C7B"          # inactive segments / the box itself
-    DARK_HOVER = "#15918E"
-    LIGHT = "#CDE8E6"         # the active segment
-    LIGHT_HOVER = "#B7DDD9"
-    LIGHT_FORE = "#0A4F4E"
-    DARK_FORE = "#FFFFFF"
-    MUTED_FORE = "#9FC6C3"
-    SEPARATOR = "#BFE3DF"
+    # Colours come from the theme tokens: the active segment is light
+    # green, the inactive ones dark green, in every theme.
+    @property
+    def DARK(self):
+        return CRUMB_DARK
+
+    @property
+    def DARK_HOVER(self):
+        return CRUMB_DARK_HOVER
+
+    @property
+    def LIGHT(self):
+        return CRUMB_LIGHT
+
+    @property
+    def LIGHT_HOVER(self):
+        return CRUMB_LIGHT_HOVER
+
+    @property
+    def LIGHT_FORE(self):
+        return CRUMB_LIGHT_FG
+
+    @property
+    def DARK_FORE(self):
+        return ON_COLOR
+
+    @property
+    def MUTED_FORE(self):
+        return CRUMB_MUTED
+
+    @property
+    def SEPARATOR(self):
+        return CRUMB_SEP
     HEIGHT = 34
     PAD_X = 5                 # inside the outer box
     SEG_PAD_X = 10            # inside each segment
@@ -2217,18 +2338,18 @@ class NavItem(tk.Frame):
 
     def _paint(self, bg=None, fore=None):
         bg = bg or (ACCENT if self.active else SIDEBAR)
-        fore = fore or ("#FFFFFF" if self.active else SIDE_TEXT)
+        fore = fore or (ON_COLOR if self.active else SIDE_TEXT)
         self.configure(bg=bg)
         self.icon.configure(bg=bg)
         self.label.configure(bg=bg, fg=fore,
                              font=(self.family, 13, "bold" if self.active else "normal"))
-        self.mark.configure(bg=("#FFFFFF" if self.active else bg))
+        self.mark.configure(bg=(ON_COLOR if self.active else bg))
         self.icon.delete("all")
         draw_icon(self.icon, self.icon_name, fore, 20)
 
     def _enter(self, _event=None):
         if not self.active:
-            self._paint(SIDE_HOVER, "#FFFFFF")
+            self._paint(SIDE_HOVER, ON_COLOR)
 
     def _leave(self, _event=None):
         if not self.active:
@@ -2267,11 +2388,11 @@ class CheckRow(tk.Frame):
     def _paint(self):
         on = bool(self.variable.get())
         self.box.delete("all")
-        fill = ACCENT if on else "#FFFFFF"
-        outline = ACCENT if on else "#C3CBD5"
+        fill = ACCENT if on else ON_COLOR
+        outline = ACCENT if on else CONTROL_LINE
         rounded_rect(self.box, 1, 1, 17, 17, 4, fill, outline, 1.2)
         if on:
-            self.box.create_line(5, 9, 8, 12.5, 13, 5.5, fill="#FFFFFF", width=2,
+            self.box.create_line(5, 9, 8, 12.5, 13, 5.5, fill=ON_COLOR, width=2,
                                  capstyle="round", joinstyle="round")
 
 
@@ -2302,7 +2423,7 @@ class RadioRow(tk.Frame):
     def _paint(self):
         on = self.variable.get() == self.value
         self.box.delete("all")
-        self.box.create_oval(2, 2, 16, 16, outline=ACCENT if on else "#C3CBD5", width=1.6)
+        self.box.create_oval(2, 2, 16, 16, outline=ACCENT if on else CONTROL_LINE, width=1.6)
         if on:
             self.box.create_oval(6, 6, 12, 12, outline="", fill=ACCENT)
 
@@ -2316,150 +2437,150 @@ AR.update({
     "Generate": "التوليد",
     "Step %d of %d": "الخطوة %d من %d",
     "Choose the subject the pack is built from.":
-        "اختار المادة اللي الباكدج هيتعمل منها.",
+        "اختر المادة التي ستُنشأ منها الحزمة.",
     "Pick the year. The exams that exist for that year come next.":
-        "اختار السنة. الامتحانات المتاحة للسنة دي هتظهر في الخطوة اللي بعدها.",
-    "Pick the session, then the paper.": "اختار الجلسة، وبعدين الورقة.",
+        "اختر السنة. ستظهر امتحاناتها المتاحة في الخطوة التالية.",
+    "Pick the session, then the paper.": "اختر الدورة، ثم الورقة.",
     "Tick the questions from the list, or type their numbers.":
-        "علّم على الأسئلة من القايمة، أو اكتب أرقامها.",
+        "حدّد الأسئلة من القائمة، أو اكتب أرقامها.",
     "The mark scheme, and where the two PDFs go.":
         "ملف الإجابات، ومكان حفظ الملفين.",
-    "One button writes the two PDFs.": "زرار واحد بيكتب الملفين.",
+    "One button writes the two PDFs.": "زر واحد يكتب الملفين.",
     "Next": "التالي",
-    "Back": "رجوع",
+    "Back": "عودة",
     "Undo": "تراجع",
-    "Select": "اختار",
-    "Selected": "متختارة",
+    "Select": "اختر",
+    "Selected": "مختارة",
     "OK": "موافق",
-    "Browse ...": "اختار فولدر ...",
-    "Mark scheme (answers)": "ملف الإجابات (mark scheme)",
-    "Generate exam": "ولّد الامتحان",
-    "The button writes two files: the question paper and the answers paper.": "الزرار بيكتب ملفين: ورقة الأسئلة والإجابات.",
-    "Both go into the same folder as the subject.": "الاتنين بيتحفظوا في نفس فولدر المادة.",
-    "Pick a subject first.": "اختار المادة الأول.",
-    "Pick a year first.": "اختار السنة الأول.",
-    "Pick a paper first.": "اختار الورقة الأول.",
-    "Choose at least one question.": "اختار سؤال واحد على الأقل.",
-    "Loading the years ...": "بيدوّر على السنوات ...",
+    "Browse ...": "اختر مجلدًا ...",
+    "Mark scheme (answers)": "ملف الإجابات",
+    "Generate exam": "إنشاء الامتحان",
+    "The button writes two files: the question paper and the answers paper.": "الزر يكتب ملفين: ورقة الأسئلة والإجابات.",
+    "Both go into the same folder as the subject.": "يُحفظ الملفان في مجلد المادة نفسه.",
+    "Pick a subject first.": "اختر المادة أولًا.",
+    "Pick a year first.": "اختر السنة أولًا.",
+    "Pick a paper first.": "اختر الورقة أولًا.",
+    "Choose at least one question.": "اختر سؤالًا واحدًا على الأقل.",
+    "Loading the years ...": "جارٍ البحث عن السنوات ...",
     "%d years available.": "السنوات المتاحة: %d",
     "No years came back. Check the internet, then press Retry.":
-        "مفيش سنوات رجعت. اتأكد من الإنترنت وبعدين دوس «إعادة المحاولة».",
-    "Loading the papers ...": "بيدوّر على الأوراق ...",
+        "لم تُرجع المواقع أي سنوات. تحقق من الاتصال ثم اضغط «إعادة المحاولة».",
+    "Loading the papers ...": "جارٍ البحث عن الأوراق ...",
     "Sorry, it looks like there are no exams for this session.":
         "معذرة، يبدو أنه لا توجد امتحانات لهذه الدورة.",
-    "No papers came back for that year.": "مفيش أوراق رجعت للسنة دي.",
+    "No papers came back for that year.": "لم تُرجع المواقع أوراقًا لهذه السنة.",
     "Paper %s": "ورقة %s",
-    "Reading the paper ...": "بيقرا الورقة ...",
+    "Reading the paper ...": "جارٍ قراءة الورقة ...",
     "Type the numbers with commas, e.g. 1-5, 7a, 9(b)":
         "اكتب الأرقام بفاصلة، مثال: 1-5, 7a, 9(b)",
     "Chosen: %s": "المختار: %s",
-    "Nothing chosen yet.": "لسه مختارتش حاجة.",
-    "%s is not in this paper.": "%s مش موجود في الورقة دي.",
+    "Nothing chosen yet.": "لم تختر شيئًا بعد.",
+    "%s is not in this paper.": "%s غير موجود في هذه الورقة.",
     "Could not read the paper. Check the internet, then press Retry.":
-        "معرفتش أقرا الورقة. اتأكد من الإنترنت وبعدين دوس «إعادة المحاولة».",
-    "Where the two PDFs go:": "مكان الملفين:",
-    "Building ...": "بيولّد ...",
+        "تعذّرت قراءة الورقة. تحقق من الاتصال ثم اضغط «إعادة المحاولة».",
+    "Where the two PDFs go:": "مكان حفظ الملفين:",
+    "Building ...": "جارٍ الإنشاء ...",
     "Done. %s.": "تم. %s.",
     "Go back to pick another exam, or press Continue.":
-        "اضغط رجوع لاختيار امتحان آخر أو التالي.",
-    "The two files:": "الملفين:",
+        "اضغط «عودة» لاختيار امتحان آخر أو «التالي».",
+    "The two files:": "الملفان:",
     "Nothing was written - the details are below.":
-        "مفيش ملفات اتكتبت — التفاصيل تحت.",
-    "Pick the step above first.": "اختار الخطوة اللي قبلها الأول.",
-    "Chosen questions": "الأسئلة اللي اخترتها",
+        "لم تُكتب أي ملفات — التفاصيل بالأسفل.",
+    "Pick the step above first.": "أكمل الخطوة السابقة أولًا.",
+    "Chosen questions": "الأسئلة المختارة",
     "Preview Question Paper": "معاينة ورقة الأسئلة",
-    "Downloading the paper for the preview ...": "بينزّل الورقة للمعاينة ...",
-    "The paper could not be opened.": "مش قادر أفتح الورقة.",
-    "I could not show the paper.": "مش قادر أعرض الورقة.",
-    "Open it in the reader": "افتحها في القارئ",
-    "The preview window did not appear.": "نافذة المعاينة ما ظهرتش.",
+    "Downloading the paper for the preview ...": "جارٍ تنزيل الورقة للمعاينة ...",
+    "The paper could not be opened.": "تعذّر فتح الورقة.",
+    "I could not show the paper.": "تعذّر عرض الورقة.",
+    "Open it in the reader": "افتحها في برنامج القراءة",
+    "The preview window did not appear.": "لم تظهر نافذة المعاينة.",
     "Preview open.": "المعاينة مفتوحة.",
     "Preview": "معاينة",
-    "Drawing the page ...": "بيرسم الصفحة ...",
-    "One moment ...": "استنى شوية ...",
+    "Drawing the page ...": "جارٍ رسم الصفحة ...",
+    "One moment ...": "لحظة من فضلك ...",
     "Preview open.": "المعاينة مفتوحة.",
     "Fit width": "عرض الصفحة",
-    "Close": "قفل",
+    "Close": "إغلاق",
     "Save": "حفظ",
-    "The cache is empty.": "الكاش فاضي.",
-    "Delete the cache?": "أمسح الكاش؟",
-    "Yes": "استمرار",
+    "The cache is empty.": "الأوراق المحفوظة فارغة.",
+    "Delete the cache?": "حذف الأوراق المحفوظة؟",
+    "Yes": "نعم",
     "Cancel": "تراجع",
     "This deletes %s (%.1f MB). Any of them will be downloaded again from the "
     "internet the next time it is needed.":
-        "ده هيمسح %s بحجم %.1f ميجا. أي امتحان منهم هيتحمّل تاني من النت أول ما "
-        "تحتاجه.",
-    "The cache reached %.1f MB.": "الكاش وصل %.1f ميجا.",
+        "سيُحذف %s بحجم %.1f ميغابايت. سيُنزَّل أي امتحان منها مجددًا عند "
+        "الحاجة.",
+    "The cache reached %.1f MB.": "بلغت الأوراق المحفوظة %.1f ميغابايت.",
     "The cache holds %d papers, %.1f MB. %d of them were only opened, no exam was "
     "generated from them.":
-        "الكاش فيه %s بحجم %.1f ميجا، منهم %s اتفتح للمعاينة بس ومتولّدش منه "
+        "في الأوراق المحفوظة %s بحجم %.1f ميغابايت، منها %s فُتحت للمعاينة فقط ولم يُنشأ منها "
         "امتحان.",
     "These papers were opened but no exam was generated from them. The papers an "
     "exam was generated from stay.":
-        "الأوراق دي اتفتحت بس متولّدش منها امتحان. اللي اتولّد منها امتحان هيفضل.",
+        "فُتحت هذه الأوراق فقط ولم يُنشأ منها امتحان. ستبقى الأوراق التي أُنشئ منها امتحان.",
     "The cache reached %.1f MB. Delete the papers no exam was generated from, "
     "and keep the ones that were?":
-        "الكاش وصل %.1f ميجا. أمسح الأوراق اللي متولّدش منها امتحان وأسيب اللي "
-        "اتولّد منها؟",
+        "بلغت الأوراق المحفوظة %.1f ميغابايت. هل تُحذف الأوراق التي لم يُنشأ منها امتحان وتبقى التي "
+        "أُنشئ منها؟",
     "%d papers deleted, %.1f MB freed.":
-        "اتمسح %s، واتفضّى %.1f ميجا.",
+        "حُذف %s، وحُرّر %.1f ميغابايت.",
     "The cache holds %d papers, %.1f MB. Every one of them was used for an exam "
     "that was generated, so nothing is deleted.":
-        "الكاش فيه %s بحجم %.1f ميجا، وكلهم اتولّد منهم امتحانات، فمفيش حاجة "
-        "هتتمسح.",
+        "في الأوراق المحفوظة %s بحجم %.1f ميغابايت، وقد أُنشئت منها جميعًا امتحانات، فلن يُحذف "
+        "شيء.",
     "The cache holds %d papers, %.1f MB. Every one of them was used for an exam "
     "that was generated, so nothing is deleted.":
-        "الكاش فيه %s بحجم %.1f ميجا، وكلها اتولّد منها امتحانات، فمفيش حاجة "
-        "هتتمسح.",
+        "في الأوراق المحفوظة %s بحجم %.1f ميغابايت، وقد أُنشئت منها جميعًا امتحانات، فلن يُحذف "
+        "شيء.",
     "The cache holds %d papers, %.1f MB. %d of them (%.1f MB) were only opened, "
     "no exam was generated from them.\n\nDelete those %d and keep the rest?":
-        "الكاش فيه %s بحجم %.1f ميجا، منهم %s (%.1f ميجا) اتفتحوا بس "
-        "ومتولّدش منهم امتحان.\n\nأمسح اللي اتفتح للمعاينة بس وأسيب الباقي؟",
+        "في الأوراق المحفوظة %s بحجم %.1f ميغابايت، منها %s (%.1f ميغابايت) فُتحت فقط "
+        "ولم يُنشأ منها امتحان.\n\nهل تُحذف %s التي فُتحت للمعاينة فقط وتبقى البقية؟",
     "These papers were opened but no exam was generated from them. Delete %s "
     "(%.1f MB) now? The papers an exam was generated from stay.":
-        "الأوراق دي اتفتحت بس متولّدش منها امتحان. أمسح %s (%.1f ميجا) "
-        "دلوقتي؟ اللي اتولّد منها امتحان هيفضل.",
+        "فُتحت هذه الأوراق فقط ولم يُنشأ منها امتحان. هل يُحذف %s (%.1f ميغابايت) "
+        "الآن؟ ستبقى الأوراق التي أُنشئ منها امتحان.",
     "Every question is in the list. A part like 7a or 9(b) is in the list too.":
-        "كل سؤال في القايمة، وأجزاء زي 7a أو 9(b) موجودة كمان.",
+        "كل سؤال في القائمة، والأجزاء مثل 7a أو 9(b) موجودة أيضًا.",
 })
 
 AR.update({
-    "Pick a question to see it, then add it": "اختار سؤال تشوفه، وبعدين ضيفه",
-    "Pick a question, then add it": "اختار سؤال، وبعدين ضيفه.",
+    "Pick a question to see it, then add it": "اختر سؤالًا لمعاينته، ثم أضفه",
+    "Pick a question, then add it": "اختر سؤالًا، ثم أضفه.",
     "Question %d": "سؤال %d",
     "The whole question": "السؤال كامل",
-    "This paper has no readable text, so whole questions only.": "الورقة دي مفيهاش نص مقروء، فهتتنزل أسئلة كاملة بس.",
-    "This paper has no readable text, so the whole question goes in.": "الورقة دي مفيهاش نص مقروء، فالسؤال هيتنزل كامل.",
+    "This paper has no readable text, so whole questions only.": "لا تحتوي هذه الورقة على نص مقروء، فستُنزَّل أسئلة كاملة فقط.",
+    "This paper has no readable text, so the whole question goes in.": "لا تحتوي هذه الورقة على نص مقروء، فسيُنزَّل السؤال كاملًا.",
     "Pick a question from the list and its snippet shows here.":
-        "اختار سؤال من القايمة وهتظهر قصاصته هنا.",
-    "Cutting the question out ...": "بنجهز صورة السؤال ...",
+        "اختر سؤالًا من القائمة وستظهر صورته هنا.",
+    "Cutting the question out ...": "جارٍ إعداد صورة السؤال ...",
     "Random exam": "امتحان عشوائي",
     "Random exam: %d questions from %d papers.":
         "امتحان عشوائي: %s سؤال من %s ورقة.",
-    "Sessions:": "الجلسات:",
-    "Session": "الجلسة",
+    "Sessions:": "الدورات:",
+    "Session": "الدورة",
     "Year": "السنة",
     "Subject": "المادة",
     "Paper": "الورقة",
     "Paper %s": "ورقة %s",
     "Chosen questions": "الأسئلة المختارة",
-    "Clear all": "مسح الكل",
+    "Clear all": "حذف الكل",
     "Sorry, it looks like there are no exams for this session.":
         "معذرة، يبدو أنه لا توجد امتحانات لهذه الدورة.",
-    "The exam shows here once it is built.": "الامتحان هيظهر هنا بعد ما يتعمل.",
+    "The exam shows here once it is built.": "سيظهر الامتحان هنا بعد إنشائه.",
     "The files:": "الملفات:",
-    "Where the two PDFs go:": "الملفين يتحفظوا فين:",
-    "Nothing chosen yet.": "لسه مختارتش حاجة.",
+    "Where the two PDFs go:": "أين يُحفظ الملفان:",
+    "Nothing chosen yet.": "لم تختر شيئًا بعد.",
     "One moment ...": "لحظة واحدة ...",
     "Done. %s.": "تم. %s.",
     "Step %d of %d": "الخطوة %d من %d",
-    "Pick the step above first.": "كمّل الخطوة اللي فوق الأول.",
+    "Pick the step above first.": "أكمل الخطوة السابقة أولًا.",
     "Cancel": "إلغاء",
-    "Delete the cache?": "أمسح الكاش؟",
-    "The cache is empty.": "الكاش فاضي.",
-    "I could not show the paper.": "مش قادر أعرض الورقة.",
-    "Drawing the page ...": "برسم الصفحة ...",
-    "Where should the PDFs go?": "الملفين يتحفظوا فين؟",
+    "Delete the cache?": "حذف الأوراق المحفوظة؟",
+    "The cache is empty.": "الأوراق المحفوظة فارغة.",
+    "I could not show the paper.": "تعذّر عرض الورقة.",
+    "Drawing the page ...": "جارٍ رسم الصفحة ...",
+    "Where should the PDFs go?": "أين يُحفظ الملفان؟",
 })
 
 AR.update({
@@ -2469,80 +2590,83 @@ AR.update({
 
 AR.update({
     "Full screen": "شاشة كاملة",
+    "Multiple Choice": "اختيار من متعدد",
+    "Core": "أساسية",
+    "Extended": "موسعة",
+    "Practical": "عملية",
+    "Alternative to Practical": "بديل العملي",
 })
 
 AR.update({
-    "Year and session": "السنة والجلسة",
+    "Year and session": "السنة والدورة",
     "Both lists are ready at once. Only the pair he picks is checked.":
-        "القايمتين جاهزين على طول. التوليفة اللي يختارها بس هي اللي بتتفحص.",
+        "القائمتان جاهزتان معًا. تُفحص التركيبة المختارة فقط.",
     "Year": "السنة",
-    "Session": "الجلسة",
-    "Pick the paper.": "اختار الورقة.",
+    "Session": "الدورة",
+    "Pick the paper.": "اختر الورقة.",
     "Pick the year and the session. Only that one is checked.":
-        "اختار السنة والجلسة. اللي تختاره بس هو اللي بيتفحص.",
+        "اختر السنة والدورة. تُفحص التركيبة المختارة فقط.",
     "A combination that is not available says so, and nothing else happens.":
-        "التوليفة اللي مش متاحة بتقول إنها مش متاحة، ومفيش حاجة تانية بتحصل.",
-    "Check again": "اتأكد تاني",
-    "Checking %s %s ...": "بيفحص %s %s ...",
+        "إذا لم تكن التركيبة متاحة فسيظهر ذلك، ولن يحدث شيء آخر.",
+    "Check again": "تحقق مجددًا",
+    "Checking %s %s ...": "جارٍ فحص %s %s ...",
     "Checking that year and session on the sites ...":
-        "بيفحص السنة والجلسة دي على المواقع ...",
-    "%s %s is not available. Pick another one.": "%s %s مش متاحة. اختار غيرها.",
+        "جارٍ فحص هذه السنة والدورة على المواقع ...",
+    "%s %s is not available. Pick another one.": "%s %s غير متاحة. اختر غيرها.",
     "%d papers in %s %s.": "%s ورقة في %s %s.",
-    "Note: the syllabus changed for %d onwards, so this %s paper may not "
-    "match it. It is still used.":
-        "ملاحظة: المنهج اتغيّر من %d، فالورقة دي (%s) ممكن متطابقش المنهج "
-        "الحالي. هتستخدم عادي.",
-    "Pick a session.": "اختار جلسة.",
+    "Note: pre-%d syllabus; may not match the current syllabus.":
+        "ملحوظة: منهج ما قبل %d، قد لا يطابق المنهج الحالي.",
+    "Pick a session.": "اختر دورة.",
     "Year %s is on the sites. Pick a session.":
-        "سنة %s موجودة على المواقع. اختار الجلسة.",
+        "سنة %s موجودة على المواقع. اختر الدورة.",
     "Pick a session and it will be checked.":
-        "اختار الجلسة وهتتفحص.",
+        "اختر الدورة وستُفحص.",
     "The sites did not answer. Check the internet, then press Check again.":
-        "المواقع مردتش. اتأكد من الإنترنت واضغط اتأكد تاني.",
+        "لم تستجب المواقع. تحقق من الاتصال واضغط «تحقق مجددًا».",
 })
 
 AR.update({
     "Checking the past-paper sites. The first check takes about ten seconds.":
-        "بيفحص مواقع الأوراق. أول فحص بياخد حوالي عشر ثواني.",
+        "جارٍ فحص مواقع الأوراق. يستغرق الفحص الأول نحو عشر ثوانٍ.",
     "Looking for the papers in each session ...":
-        "بيدور على الأوراق في كل جلسة ...",
+        "جارٍ البحث عن الأوراق في كل دورة ...",
     "Looking for the papers: session %d of 3 ...":
-        "بيدور على الأوراق: جلسة %d من 3 ...",
-    "Reading the paper and its questions ...": "بيقرا الورقة وأسئلتها ...",
-    "Downloading the paper ...": "بينزّل الورقة ...",
-    "Building the exam ...": "بيبني الامتحان ...",
+        "جارٍ البحث عن الأوراق: الدورة %d من 3 ...",
+    "Reading the paper and its questions ...": "جارٍ قراءة الورقة وأسئلتها ...",
+    "Downloading the paper ...": "جارٍ تنزيل الورقة ...",
+    "Building the exam ...": "جارٍ إنشاء الامتحان ...",
     "Reading a few papers for the random exam ...":
-        "بيقرا كام ورقة للامتحان العشوائي ...",
+        "جارٍ قراءة بعض الأوراق للامتحان العشوائي ...",
     "s": "ث",
 })
 
 AR.update({
-    "Pick a question to see it, then add it": "اختار سؤال تشوفه، وبعدين ضيفه",
+    "Pick a question to see it, then add it": "اختر سؤالًا لمعاينته، ثم أضفه",
     "Pick a question from the list and its snippet shows here.":
-        "اختار سؤال من القايمة وهتظهر قصاصته هنا.",
-    "Cutting the question out ...": "بنجهز صورة السؤال ...",
+        "اختر سؤالًا من القائمة وستظهر صورته هنا.",
+    "Cutting the question out ...": "جارٍ إعداد صورة السؤال ...",
     "Add": "إضافة",
-    "Remove": "شيل",
+    "Remove": "حذف",
     "Random exam": "امتحان عشوائي",
     "A random exam taken from more than one paper.":
-        "امتحان عشوائي من أكتر من ورقة.",
+        "امتحان عشوائي من أكثر من ورقة.",
     "Questions:": "الأسئلة:",
-    "Papers:": "الورقات:",
-    "Sessions:": "الجلسات:",
-    "Start": "ابدأ",
+    "Papers:": "الأوراق:",
+    "Sessions:": "الدورات:",
+    "Start": "بدء",
     "Cancel": "إلغاء",
-    "Picking a random exam ...": "بنجهز امتحان عشوائي ...",
+    "Picking a random exam ...": "جارٍ إعداد امتحان عشوائي ...",
     "%d questions from %d papers.": "%s سؤال من %s ورقة.",
-    "No papers came back for a random exam.": "مفيش أوراق رجعت للامتحان العشوائي.",
-    "Pick at least one session.": "اختار جلسة واحدة على الأقل.",
+    "No papers came back for a random exam.": "لم تُرجع المواقع أوراقًا للامتحان العشوائي.",
+    "Pick at least one session.": "اختر دورة واحدة على الأقل.",
     "Pick a year first, so the papers can be found.":
-        "اختار سنة الأول عشان نلاقي الأوراق.",
-    "The exam shows here once it is built.": "الامتحان هيظهر هنا بعد ما يتعمل.",
+        "اختر سنة أولًا للعثور على الأوراق.",
+    "The exam shows here once it is built.": "سيظهر الامتحان هنا بعد إنشائه.",
     "Random exam: %d questions from %d papers.":
         "امتحان عشوائي: %s سؤال من %s ورقة.",
-    " + %d from %d other papers": " + %s من %s ورقة تانية",
+    " + %d from %d other papers": " + %s من %s ورقة أخرى",
     "The files:": "الملفات:",
-    "Choose at least one question.": "اختار سؤال واحد على الأقل.",
+    "Choose at least one question.": "اختر سؤالًا واحدًا على الأقل.",
 })
 
 
@@ -2659,12 +2783,27 @@ def show_error(parent, text):
 
 HOVERED = [None]            # the one card the mouse is lighting up right now
 
-GLASS = (("#2FB3AE", "#0E7C7B"), ("#5AA9E6", "#2B6CB0"), ("#9B7EDE", "#6B46C1"),
-         ("#57C785", "#2E9E63"), ("#F0B54A", "#C97F1E"), ("#F07167", "#C0392B"),
-         ("#7B93A8", "#456077"), ("#E88BB4", "#B34C7D"))
+GLASS = THEMES["aero"]["GLASS"]   # fallback only; apply_theme sets the real one
 
 TILE_SIZE = 96          # the app-style icon, in pixels
 TILE_MARGIN = 13        # room around it for its own shadow
+
+SUBJECT_NAMES_AR = {
+    "0417": "تقنية المعلومات", "0450": "الأعمال",
+    "0455": "الاقتصاد", "0471": "السفر والسياحة",
+    "0478": "علوم الحاسب", "0500": "إنجليزية أولى",
+    "0510": "إنجليزية ثانية", "0580": "الرياضيات",
+    "0610": "الأحياء", "0620": "الكيمياء", "0625": "الفيزياء",
+    "0680": "إدارة البيئة",
+}
+
+
+def subject_name(code, name):
+    """The subject name in the language on screen."""
+    if RTL:
+        return SUBJECT_NAMES_AR.get(str(code), name)
+    return name
+
 
 SUBJECT_GLYPHS = {"0417": "laptop", "0450": "briefcase", "0455": "arrow_trending",
                   "0471": "airplane", "0478": "code", "0500": "book_open",
@@ -2826,7 +2965,7 @@ def glass_tile(canvas, x, y, size, top, bottom, glyph="", radius=None):
     radius = radius if radius is not None else max(6, int(size * 0.24))
     # the shadow sits a couple of pixels lower, so the square looks raised
     rounded_rect(canvas, x + 1, y + 3, x + size + 1, y + size + 3, radius,
-                 "#DCE5EB", "", 0)
+                 DEAD_LINE, "", 0)
     bands = 14
     step = (size - 2.0) / bands
     for band in range(bands):
@@ -2842,16 +2981,16 @@ def glass_tile(canvas, x, y, size, top, bottom, glyph="", radius=None):
     # gloss: a soft highlight band across the top, the way glass catches light
     rounded_rect(canvas, x + size * 0.14, y + size * 0.10, x + size * 0.86,
                  y + size * 0.40, max(4, int(size * 0.13)),
-                 mix(top, "#FFFFFF", 0.30), "", 0)
+                 mix(top, ON_COLOR, 0.30), "", 0)
     rounded_rect(canvas, x + size * 0.26, y + size * 0.15, x + size * 0.74,
                  y + size * 0.26, max(3, int(size * 0.09)),
-                 mix(top, "#FFFFFF", 0.55), "", 0)
+                 mix(top, ON_COLOR, 0.55), "", 0)
     # rim
     rounded_rect(canvas, x + 1, y + 1, x + size - 1, y + size - 1, radius, "",
-                 mix(bottom, "#FFFFFF", 0.45), 1)
+                 mix(bottom, ON_COLOR, 0.45), 1)
     if glyph:
         draw_glyph(canvas, x + size / 2.0, y + size * 0.58, size * 0.46, glyph,
-                   "#FFFFFF")
+                   ON_COLOR)
 
 
 def draw_glyph(canvas, cx, cy, size, name, colour):
@@ -2915,7 +3054,7 @@ def draw_glyph(canvas, cx, cy, size, name, colour):
         canvas.create_polygon(cx, cy - half * 0.95, cx + half * 0.85, cy - half * 0.1,
                               cx, cy + half * 0.95, cx - half * 0.85, cy - half * 0.1,
                               fill=colour, outline="")
-        canvas.create_line(cx, cy - half * 0.8, cx, cy + half * 0.85, fill=mix(colour, "#2E9E63", 0.55),
+        canvas.create_line(cx, cy - half * 0.8, cx, cy + half * 0.85, fill=mix(colour, OK, 0.55),
                            width=max(1, size * 0.07))
     elif name == "flask":
         canvas.create_polygon(cx - half * 0.28, cy - half * 0.95, cx + half * 0.28,
@@ -3088,16 +3227,16 @@ class TileButton(tk.Canvas):
         cy = 20
         self.create_oval(cx - 9, cy - 9, cx + 9, cy + 9, fill=ACCENT, outline="")
         self.create_line(cx - 4.2, cy + 0.2, cx - 1.2, cy + 3.4, cx + 4.4, cy - 3.6,
-                         fill="#FFFFFF", width=2.2, capstyle="round",
+                         fill=ON_COLOR, width=2.2, capstyle="round",
                          joinstyle="round")
 
     def _draw_used(self, width, height):
         """A small grey mark: this paper already gave him questions."""
         cx = width - 18
         cy = 18
-        self.create_oval(cx - 8, cy - 8, cx + 8, cy + 8, fill="#B7C3CD", outline="")
+        self.create_oval(cx - 8, cy - 8, cx + 8, cy + 8, fill=DEAD_GLASS_TOP, outline="")
         self.create_line(cx - 3.6, cy + 0.2, cx - 1.0, cy + 3.0, cx + 3.8, cy - 3.2,
-                         fill="#FFFFFF", width=2.0, capstyle="round",
+                         fill=ON_COLOR, width=2.0, capstyle="round",
                          joinstyle="round")
 
     def _click(self):
@@ -3122,9 +3261,9 @@ class TileButton(tk.Canvas):
         art = card_photo(self.art, width) if self.art else None
         reveal = getattr(self, "_reveal", 1.0)
         if self._dead:
-            fill, line, fore = "#F1F4F6", "#DFE6EC", "#A9B4BE"
+            fill, line, fore = DEAD_BG, DEAD_LINE, DEAD_FG
         elif self._used and not self._active:
-            fill, line, fore = "#E6EBF0", "#C3CED7", "#7C8A96"
+            fill, line, fore = USED_BG, USED_LINE, USED_FG
         elif self._active:
             # the chosen card: deeper teal and a heavier edge, so it never reads
             # as a card the mouse happens to be over
@@ -3143,7 +3282,7 @@ class TileButton(tk.Canvas):
             line = mix(PANEL, line, reveal)
             fore = mix(PANEL, fore, reveal)
         rounded_rect(self, 3.5, 5.5, width - 1.5, height - 0.5, 10,
-                     mix(PANEL, "#0F2A3D", 0.07), "", 0)
+                     mix(PANEL, TILE_SHADOW, 0.07), "", 0)
         if level > 0 and not self._dead and not self._active:
             # the halo: two faint rings just outside the card, so it looks lit
             rounded_rect(self, 0.5, 0.5, width - 0.5, height - 0.5, 12, "",
@@ -3156,10 +3295,10 @@ class TileButton(tk.Canvas):
             self.create_image(0, 0, image=art, anchor="nw")
             if self._dead:
                 rounded_rect(self, 2.5, 2.5, width - 2.5, height - 2.5, 9,
-                             "#F1F4F6", "#DFE6EC", 1)
+                             DEAD_BG, DEAD_LINE, 1)
             elif self._used and not self._active:
                 rounded_rect(self, 2.5, 2.5, width - 2.5, height - 2.5, 9,
-                             "#EFF3F6", "#C3CED7", 1)
+                             USED_ART_BG, USED_LINE, 1)
             elif self._active:
                 rounded_rect(self, 2.5, 2.5, width - 2.5, height - 2.5, 9, "",
                              ACCENT, 2.6)
@@ -3192,7 +3331,7 @@ class TileButton(tk.Canvas):
             # a short wide card: the mark on the left, the words beside it
             icon_size = max(0, min(int(height * 0.52), 64))
             draw_glyph(self, height * 0.52, height / 2.0, icon_size * 0.95,
-                       self.icon, "#FFFFFF")
+                       self.icon, ON_COLOR)
             text_left = height * 0.92
             text_width = max(40, width - text_left - 16)
             base_size = min(int(self._font[1]), max(9, int(height * 0.30)))
@@ -3212,11 +3351,11 @@ class TileButton(tk.Canvas):
         text, font = fit_text(self.text, font_in, text_width)
         # on a picture the words go white, with a shadow so they hold up on any
         # colour the picture happens to have under them
-        shadow = mix(self.hue[1], "#08171F", 0.62) if art is not None else None
+        shadow = mix(self.hue[1], SHADOW_INK, 0.62) if art is not None else None
         if art is not None:
-            fore, sub_fore = "#FFFFFF", "#E6F5F3"
+            fore, sub_fore = ON_COLOR, ART_SUB
         else:
-            sub_fore = "#A9B4BE" if self._dead else mix(MUTED, ACCENT_DK, level * 0.5)
+            sub_fore = DEAD_FG if self._dead else mix(MUTED, ACCENT_DK, level * 0.5)
         if wide:
             centre = height / 2.0
             if shadow:
@@ -3248,7 +3387,7 @@ class TileButton(tk.Canvas):
             if icon_size:
                 if art is not None:
                     draw_glyph(self, width / 2.0, top + icon_size / 2.0,
-                               icon_size * 0.95, self.icon, "#FFFFFF")
+                               icon_size * 0.95, self.icon, ON_COLOR)
                 elif self.tile:
                     # a baked picture cannot be faded, so it comes in with
                     # the card from the very first frame of the rise
@@ -3259,14 +3398,14 @@ class TileButton(tk.Canvas):
                     elif tile_photo(self.tile, icon_size) is None:
                         glass_tile(self, (width - icon_size) / 2.0,
                                    top + lift, icon_size,
-                                   "#CBD5DD" if self._dead else self.hue[0],
-                                   "#A9B4BE" if self._dead else self.hue[1],
+                                   DEAD_GLASS_TOP if self._dead else self.hue[0],
+                                   DEAD_FG if self._dead else self.hue[1],
                                    self.icon)
                 else:
                     glass_tile(self, (width - icon_size) / 2.0,
                                top + lift, icon_size,
-                               "#CBD5DD" if self._dead else self.hue[0],
-                               "#A9B4BE" if self._dead else self.hue[1],
+                               DEAD_GLASS_TOP if self._dead else self.hue[0],
+                               DEAD_FG if self._dead else self.hue[1],
                                self.icon)
             main_cy = top + icon_size + gap + title_h * 0.5
             if shadow:
@@ -3595,21 +3734,21 @@ class StepItem(tk.Frame):
         bg = bg or (ACCENT if self.active else SIDEBAR)
         if fore is None:
             if self.active:
-                fore = "#FFFFFF"
+                fore = ON_COLOR
             elif self.enabled:
                 fore = SIDE_TEXT
             else:
-                fore = "#59636F"
+                fore = MUTED
         self.configure(bg=bg)
         self.badge.configure(bg=bg)
         self.label.configure(bg=bg, fg=fore,
                              font=(self.family, 13,
                                    "bold" if self.active else "normal"))
-        self.mark.configure(bg=("#FFFFFF" if self.active else bg))
+        self.mark.configure(bg=(ON_COLOR if self.active else bg))
         self.badge.delete("all")
         if self.done and not self.active:
             self.badge.create_oval(2, 2, 22, 22, outline="", fill=GO)
-            draw_icon(self.badge, "check", "#FFFFFF", 24)
+            draw_icon(self.badge, "check", ON_COLOR, 24)
         else:
             self.badge.create_oval(2, 2, 22, 22, outline=fore, width=1.4)
             self.badge.create_text(12, 12, text=str(self.number), fill=fore,
@@ -3617,7 +3756,7 @@ class StepItem(tk.Frame):
 
     def _enter(self, _event=None):
         if not self.active and self.enabled:
-            self._paint(SIDE_HOVER, "#FFFFFF")
+            self._paint(SIDE_HOVER, ON_COLOR)
 
     def _leave(self, _event=None):
         if not self.active:
@@ -3763,10 +3902,10 @@ class App(tk.Tk):
         brand.pack_propagate(False)
         logo = tk.Canvas(brand, width=26, height=26, bg=SIDEBAR, highlightthickness=0)
         logo.pack(side=side_start(), padx=gap(16, 10), pady=(22, 0))
-        draw_icon(logo, "book", "#FFFFFF", 26)
+        draw_icon(logo, "book", ON_COLOR, 26)
         words = tk.Frame(brand, bg=SIDEBAR)
         words.pack(side=side_start(), pady=(22, 0))
-        tk.Label(words, text=APP_TITLE, bg=SIDEBAR, fg="#FFFFFF",
+        tk.Label(words, text=APP_TITLE, bg=SIDEBAR, fg=ON_COLOR,
                  font=self.f(12, "bold"), anchor=text_anchor()).pack(fill="x")
         subtitle = tk.Label(words, text="", bg=SIDEBAR, fg=SIDE_TEXT,
                             font=self.f(8), anchor=text_anchor(), wraplength=170,
@@ -3783,14 +3922,14 @@ class App(tk.Tk):
 
         foot = tk.Frame(self.side, bg=SIDEBAR)
         foot.pack(side="bottom", fill="x", pady=14)
-        self.cache_label = tk.Label(foot, text="", bg=SIDEBAR, fg="#7C8A97",
+        self.cache_label = tk.Label(foot, text="", bg=SIDEBAR, fg=SIDEBAR_MUTED,
                                     font=self.f(8),
                                     anchor=text_anchor(), cursor="hand2",
-                                    justify=text_justify(), wraplength=168)
+                                    justify=text_justify(), wraplength=0)
         self.cache_label.pack(fill="x", padx=16, pady=(0, 4))
         self.cache_label.bind("<Button-1>", lambda event: self._cache_dialog())
         version = "engine v%s" % getattr(self.engine, "VERSION", "6.9")
-        tk.Label(foot, text=version, bg=SIDEBAR, fg="#6C7A89",
+        tk.Label(foot, text=version, bg=SIDEBAR, fg=SIDEBAR_FAINT,
                  font=self.f(8), anchor=text_anchor()).pack(fill="x", padx=16)
 
         right = tk.Frame(self, bg=BG)
@@ -3834,7 +3973,7 @@ class App(tk.Tk):
                                       self.toggle_language, kind="quiet", height=28,
                                       font=self.f(9), translate=False)
         self.lang_button.pack(side=side_end())
-        self.theme_button = PillButton(corner, THEMES[THEME]["label"],
+        self.theme_button = PillButton(corner, theme_label(THEME),
                                        self._theme_menu, kind="quiet", height=28,
                                        font=self.f(9), translate=False)
         self.theme_button.pack(side=side_end(), padx=gap(0, 8))
@@ -4144,7 +4283,7 @@ class App(tk.Tk):
             y = 15 + radius * math.sin(angle)
             size = 2.6 if bright else 1.9
             canvas.create_oval(x - size, y - size, x + size, y + size,
-                               fill=ACCENT if bright else "#C9D4E0", outline="")
+                               fill=ACCENT if bright else DOT_IDLE, outline="")
         self.after(110, self._spin_wait)
 
     def _spin(self):
@@ -4209,6 +4348,7 @@ class App(tk.Tk):
             self.status_fg = MUTED
             self._build()
             self._render()
+            self._refresh_cache_label()
         except Exception:
             self.last_error = traceback.format_exc()
             show_error(self, self.last_error)
@@ -4218,7 +4358,7 @@ class App(tk.Tk):
         """The three looks, picked from one small list."""
         menu = tk.Menu(self, tearoff=0, font=self.f(9))
         for code in THEME_ORDER:
-            menu.add_command(label=THEMES[code]["label"],
+            menu.add_command(label=vis(theme_label(code)),
                              command=lambda c=code: self.set_theme(c))
         try:
             x = self.theme_button.winfo_rootx()
@@ -4295,6 +4435,7 @@ class App(tk.Tk):
         try:
             self._build()
             self._render()
+            self._refresh_cache_label()
         finally:
             self._skip_reveal = False
 
@@ -4600,13 +4741,15 @@ class App(tk.Tk):
         count, total = self._cache_stats()
         megabytes = total / (1024.0 * 1024.0)
         if RTL:
-            text = vis("الكاش: %s · %.1f ميجا" % (
+            text = vis("الأوراق المحفوظة: %s\nالحجم: %.1f ميغابايت" % (
                 count_ar(count, "امتحان واحد", "امتحانين", "امتحانات", "امتحان"),
                 megabytes))
         else:
-            text = "Cache: %d paper%s · %.1f MB" % (
-                count, "" if count == 1 else "s", megabytes)
-        fit_label(label, vis(text), self.ui_family(), 8, 168)
+            text = "Saved papers: %d\nSize: %.1f MB" % (count, megabytes)
+        # Two short lines on purpose, inside the 220px sidebar: the old
+        # one-line label wrapped mid-phrase and left the unit alone.
+        label.configure(wraplength=0)
+        fit_label(label, vis(text), self.ui_family(), 8, 188)
 
     def _mark_kept(self, tag):
         if not tag:
@@ -4652,7 +4795,7 @@ class App(tk.Tk):
             if RTL:
                 gone = count_ar(removed, "امتحان واحد", "امتحانين", "امتحانات",
                                 "امتحان")
-                line = vis("اتمسح %s، واتفضّى %.1f ميجا." % (gone, megabytes))
+                line = vis("حُذف %s، وحُرّر %.1f ميغابايت." % (gone, megabytes))
             else:
                 line = "%d paper%s deleted, %.1f MB freed." % (
                     removed, "" if removed == 1 else "s", megabytes)
@@ -4851,7 +4994,7 @@ class App(tk.Tk):
             tile = TileButton(self.subject_scroll, code,
                               lambda c=code: self._pick_subject(c), height=176,
                               min_width=260, font=self.f(16, "bold"),
-                              sub=name, icon=glyph_for_subject(code),
+                              sub=vis(subject_name(code, name)), icon=glyph_for_subject(code),
                               hue=GLASS[index % len(GLASS)],
                               art=None, tile=code)
             self.subject_tiles[code] = tile
@@ -5204,9 +5347,8 @@ class App(tk.Tk):
         except Exception:
             note = None        # an older engine has no syllabus table
         if note:
-            self._set_status_key("Note: the syllabus changed for %d onwards, so "
-                                 "this %s paper may not match it. It is still "
-                                 "used.", (note[0], year), WARN)
+            self._set_status_key("Note: pre-%d syllabus; may not match the "
+                                 "current syllabus.", (note[0],), WARN)
         else:
             self._set_status_key("%d papers in %s %s.", (len(codes), year, label), OK)
         retry = getattr(self, "retry_year_button", None)
@@ -5397,7 +5539,7 @@ class App(tk.Tk):
             # show nothing here rather than claiming no exams.
             return
         for code in codes:
-            tile = TileButton(box, "Paper %s" % code,
+            tile = TileButton(box, T("Paper %s", code),
                               lambda c=code: self._pick_paper(c), height=104,
                               min_width=210, font=self.f(14, "bold"),
                               icon="doc", hue=GLASS[3],
@@ -5446,17 +5588,18 @@ class App(tk.Tk):
                             ("core", "Core"),
                             ("extended", "Extended")):
             if words in low:
-                return note
+                return T(note)
         try:
             kind = self.engine.paper_kind(code)
         except Exception:
             kind = ""
         if kind == "alternative to practical":
-            return "Alternative to Practical"
+            return T("Alternative to Practical")
         if kind == "practical/oral":
-            return "Practical"
+            return T("Practical")
         if subject in self.PAPER_NOTES_SUBJECTS:
-            return self.PAPER_NOTES.get(str(code)[:1], "")
+            note = self.PAPER_NOTES.get(str(code)[:1], "")
+            return T(note) if note else ""
         return ""
 
     def _pick_paper(self, code):
@@ -5515,14 +5658,14 @@ class App(tk.Tk):
                          font=self.f(9)).pack(pady=10)
                 continue
             if not codes:
-                header.configure(fg="#9AA5B1")
+                header.configure(fg=ROW_MUTED)
                 searched = (
                     (self.year.get(), code) in self.dead_combos
                     or (getattr(self, "papers_for", None)
                         == (self.subject.get(), self.year.get())
                         and code in (self.papers or {})))
                 if searched:
-                    empty_note = tk.Label(body, text="", bg=SOFT, fg="#9AA5B1",
+                    empty_note = tk.Label(body, text="", bg=SOFT, fg=ROW_MUTED,
                                           justify=text_justify(), wraplength=210,
                                           anchor=text_anchor(), font=self.f(9))
                     empty_note.pack(fill="x", pady=12, padx=10)
@@ -5534,7 +5677,7 @@ class App(tk.Tk):
             for paper in codes:
                 selected = (code == self.session.get()
                             and str(paper) == self.paper.get())
-                bg = "#E4EFFB" if selected else "#F7F9FB"
+                bg = ROW_SELECTED if selected else ROW_BG
                 line = tk.Frame(body, bg=bg)
                 line.pack(fill="x")
                 label = tk.Label(line, text=T("Paper %s", paper), bg=bg, fg=INK,
@@ -6204,7 +6347,7 @@ class App(tk.Tk):
                 # what the panel is showing right now: a solid bar, never the
                 # same look as a tick, so the two are never confused
                 background = ACCENT
-                foreground = "#FFFFFF"
+                foreground = ON_COLOR
             widget.itemconfig(widget.size() - 1, foreground=foreground,
                               background=background)
         widget.selection_clear(0, "end")
@@ -7343,14 +7486,14 @@ class App(tk.Tk):
 
 AR.update({
     "This exam is not on the sites. Pick another paper.":
-        "الامتحان ده مش موجود على المواقع. اختار ورقة تانية.",
+        "هذا الامتحان غير موجود على المواقع. اختر ورقة أخرى.",
     "%d papers found.": "الأوراق المتاحة: %d",
     "%d questions available.": "الأسئلة المتاحة في الورقة: %d",
     "Stopped with an error - the details are below.":
-        "وقف بخطأ — التفاصيل تحت.",
-    "The run stopped:": "التشغيل وقف:",
-    "Cannot use that output folder:\n%s": "مش قادر أستخدم فولدر الحفظ ده:\n%s",
-    "Where should the PDFs go?": "الملفين يتحفظوا فين؟",
+        "توقف بخطأ — التفاصيل بالأسفل.",
+    "The run stopped:": "توقف التشغيل:",
+    "Cannot use that output folder:\n%s": "تعذّر استخدام مجلد الحفظ هذا:\n%s",
+    "Where should the PDFs go?": "أين يُحفظ الملفان؟",
 })
 
 
@@ -7358,6 +7501,12 @@ def main():
     utf8_streams()
     set_language_globals(load_language())
     found = find_engine()
+    carried_version = embedded_version()
+    if found is not None and carried_version > (0,) and found[1] < carried_version:
+        # An older engine is sitting beside the app. The copy carried inside
+        # this file is newer, so that one is used instead of quietly running
+        # an engine from months ago.
+        found = None
     if not found:
         # No engine beside the app: unpack the copy this file carries.
         try:
@@ -7401,15 +7550,7 @@ def main():
     return 0
 
 
-PREVIEW_BODY = "#8D97A3"          # the grey desk a real page sits on
-PREVIEW_EMPTY = {
-    "aero": dict(desk="#DDE6ED", page="#FFFFFF", edge="#C7D4DF",
-                 shadow="#BCCBD8", ink="#8B99A7"),
-    "dark": dict(desk="#0A0E13", page="#1E2937", edge="#35465A",
-                 shadow="#04070A", ink="#8B9CAE"),
-    "warm": dict(desk="#E8DDCC", page="#FFFCF7", edge="#DCCDB8",
-                 shadow="#D3C2AB", ink="#9C8B77"),
-}
+# The preview desk colours live in THEMES as PREVIEW / PREVIEW_BODY.
 
 
 class PartTree(tk.Toplevel):
@@ -7607,10 +7748,10 @@ class PartTree(tk.Toplevel):
             else:
                 rounded_rect(box, 1.5, 1.5, 16.5, 16.5, 4, ACCENT)
                 if state == "on":
-                    box.create_line(5, 9, 7.5, 12, fill="#FFFFFF", width=2)
-                    box.create_line(7.5, 12, 13, 5.5, fill="#FFFFFF", width=2)
+                    box.create_line(5, 9, 7.5, 12, fill=ON_COLOR, width=2)
+                    box.create_line(7.5, 12, 13, 5.5, fill=ON_COLOR, width=2)
                 else:
-                    box.create_line(5.5, 9, 12.5, 9, fill="#FFFFFF", width=2)
+                    box.create_line(5.5, 9, 12.5, 9, fill=ON_COLOR, width=2)
 
     def save(self, _event=None):
         """Keep what is ticked, then close: the button says what it does."""
@@ -7709,11 +7850,11 @@ class PreviewPanel(tk.Frame):
         body.grid(row=1, column=0, sticky="nsew")
         body.rowconfigure(1, weight=1)
         body.columnconfigure(1, weight=1)
-        self.hr = tk.Canvas(body, height=16, bg="#EDF1F5", highlightthickness=0)
+        self.hr = tk.Canvas(body, height=16, bg=SCROLL_BG, highlightthickness=0)
         self.hr.grid(row=0, column=1, sticky="ew")
-        self.vr = tk.Canvas(body, width=16, bg="#EDF1F5", highlightthickness=0)
+        self.vr = tk.Canvas(body, width=16, bg=SCROLL_BG, highlightthickness=0)
         self.vr.grid(row=1, column=0, sticky="ns")
-        corner = tk.Canvas(body, width=16, height=16, bg="#E3E9EF",
+        corner = tk.Canvas(body, width=16, height=16, bg=SCROLL_CORNER,
                            highlightthickness=0)
         corner.grid(row=0, column=0)
         self.corner = corner
@@ -7790,7 +7931,7 @@ class PreviewPanel(tk.Frame):
 
     def _empty_tools(self, hide):
         """The rulers, the scrollbars and the toolbar only exist for a real page."""
-        one = PREVIEW_EMPTY.get(THEME, PREVIEW_EMPTY["aero"])
+        one = PREVIEW
         for widget in (self.bar, self.hr, self.vr, self.corner, self.vbar,
                        self.hbar, self.message):
             try:
@@ -7822,7 +7963,7 @@ class PreviewPanel(tk.Frame):
             except Exception:
                 pass
             return
-        one = PREVIEW_EMPTY.get(THEME, PREVIEW_EMPTY["aero"])
+        one = PREVIEW
         page_w = min(width * 0.60, (height * 0.78) / 1.4142)
         page_h = page_w * 1.4142
         left = (width - page_w) / 2.0
@@ -8094,7 +8235,7 @@ class PreviewPanel(tk.Frame):
         self.canvas.delete("page")
         self.canvas.create_text(max(60, self.canvas.winfo_width() / 2.0),
                                 max(60, self.canvas.winfo_height() / 2.0),
-                                text="...", fill="#FFFFFF", font=(self.family, 16),
+                                text="...", fill=ON_COLOR, font=(self.family, 16),
                                 tags="page")
         self.app.start_preview(self, self.path, self.page,
                                None if self.fit else self.zoom,
@@ -8176,18 +8317,18 @@ class PreviewPanel(tk.Frame):
                 major = abs((position / per_cm) - round(position / per_cm)) < 0.02
                 if horizontal:
                     canvas.create_line(screen, 16, screen, 5 if major else 10,
-                                       fill="#7A8794")
+                                       fill=RULER)
                 else:
                     canvas.create_line(16, screen, 5 if major else 10, screen,
-                                       fill="#7A8794")
+                                       fill=RULER)
                 if major:
                     label = "%d" % round(position / per_cm)
                     if horizontal:
                         canvas.create_text(screen + 2, 1, text=label, anchor="nw",
-                                           fill="#5C6874", font=(self.family, 7))
+                                           fill=RULER_FG, font=(self.family, 7))
                     else:
                         canvas.create_text(1, screen + 2, text=label, anchor="nw",
-                                           fill="#5C6874", font=(self.family, 7))
+                                           fill=RULER_FG, font=(self.family, 7))
                 position += step
 
 
