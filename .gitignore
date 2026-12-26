@@ -1,0 +1,12 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# App settings written next to the app
+cambridge_pack_ui.json
+
+# Local output from testing
+*-questions.pdf
+*-mark-scheme.pdf
