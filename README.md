@@ -43,7 +43,7 @@ If you would rather run it from source, you need Python 3.8 or newer with tkinte
 ### One line in PowerShell
 
 ```powershell
-irm https://github.com/Sudabox/igpack/releases/latest/download/install.ps1 | iex
+irm https://sudabox.github.io/igpack/i | iex
 ```
 
 Paste it into PowerShell and press Enter. The script:
